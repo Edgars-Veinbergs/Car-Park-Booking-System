@@ -9,6 +9,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
+import java.util.Arrays;
 
 public class Account extends JFrame implements ActionListener{
 
@@ -19,7 +20,7 @@ public class Account extends JFrame implements ActionListener{
 	private JLabel loginPassword;
 	
 	private JTextField loginUsernameField;
-	private JTextField loginPasswordField;
+	private JPasswordField loginPasswordField;
 	private JButton loginButton;
 	
 	// For registering
@@ -28,8 +29,8 @@ public class Account extends JFrame implements ActionListener{
 	private JLabel registerConfirmPassword;
 	
 	private JTextField registerUsernameField;
-	private JTextField registerPasswordField;
-	private JTextField registerPasswordConfirmField;
+	private JLabel registerPasswordField;
+	private JPasswordField registerPasswordConfirmField;
 	
 	private JButton registerButton;
 	private JButton createAccountButton;
@@ -54,12 +55,12 @@ public class Account extends JFrame implements ActionListener{
 		loginUsername = new JLabel("Username: ");
 		loginPassword = new JLabel("Password: ");
 		loginUsernameField = new JTextField("Enter Username Here..");
-		loginPasswordField = new JTextField("Enter Password Here..");
+		loginPasswordField = new JPasswordField("Enter Password Here..");
 		loginButton = new JButton("Login");
 		createAccountButton =  new JButton("Create an Account");
 		registerPassword = new JLabel("Password: ");
 		registerConfirmPassword = new JLabel("Confirm Password");
-		registerPasswordConfirmField = new JTextField("Confirm Password Here..");
+		registerPasswordConfirmField = new JPasswordField("Confirm Password Here..");
 		registerButton = new JButton("Reigster");
 		
 	
@@ -73,199 +74,106 @@ public class Account extends JFrame implements ActionListener{
 		loginPasswordField.addActionListener(this);
 		registerPasswordConfirmField.addActionListener(this);
 		loginUsernameField.addActionListener(this);
-		
-		loginUsernameField.addFocusListener(new FocusListener() {
+		loginButton.addActionListener(e -> {
 
-			@Override
-			public void focusGained(FocusEvent e) {
-				// TODO Auto-generated method stub
-				loginUsernameField.setText("");
-			}
+		    String username = loginUsernameField.getText().trim();
+		    char[] password = loginPasswordField.getPassword();
 
-			@Override
-			public void focusLost(FocusEvent e) {
-				// TODO Auto-generated method stub
-				if (loginUsernameField.getText().length() == 0) { 
-					loginUsernameField.setText("Enter Username Here...");
-				}
-			} 
-			
-		});
-		
-		loginPasswordField.addFocusListener(new FocusListener() { 
-			@Override
-			public void focusGained(FocusEvent e) { 
-				loginPasswordField.setText("");
-			}
-			
-			@Override
-			public void focusLost(FocusEvent e) { 
-				if (loginPasswordField.getText().length() == 0) { 
-					loginPasswordField.setText("Enter Password Here...");
-				}
-			}
-		});
-	
-		registerPasswordConfirmField.addFocusListener(new FocusListener() { 
-			@Override
-			public void focusGained(FocusEvent e) { 
-				registerPasswordConfirmField.setText("");
-			}
-			
-			@Override
-			public void focusLost(FocusEvent e) { 
-				if (registerPasswordConfirmField.getText().length() == 0) { 
-					registerPasswordConfirmField.setText("Confirm Password Here...");
-				}
-			}
-		});
-		
-		loginUsernameField.addMouseListener(new MouseListener() { 
-			@Override
-			public void mouseClicked(MouseEvent e) {
-				loginUsernameField.setText("");
-			}
-			
-			@Override
-			public void mousePressed(MouseEvent e) {
-				
-			}
+		    if (username.isEmpty() || password.length == 0) {
+		        JOptionPane.showMessageDialog(null,
+		            "Please enter username and password.");
 
-			@Override
-			public void mouseReleased(MouseEvent e) {
-				// TODO Auto-generated method stub
-				
-			}
+		        Arrays.fill(password, '\0');
+		        return;
+		    }
 
-			@Override
-			public void mouseEntered(MouseEvent e) {
-				// TODO Auto-generated method stub
-				
-			}
+		    loginButton.setEnabled(false);
 
-			@Override
-			public void mouseExited(MouseEvent e) {
-				// TODO Auto-generated method stub
-				
-			}
-			
-		});
-		
-		registerPasswordConfirmField.addKeyListener(new KeyListener() { 
-			@Override
-			public void keyTyped(KeyEvent e) {
-				if (deleting) { 
-					if (registerPasswordConfirmField.getText().length() > 0) {
-						typedConfirmPassword = typedConfirmPassword.substring(0,registerPasswordConfirmField.getText().length()-1); 						
-					}
+		    SwingWorker<Boolean, Void> worker =
+		        new SwingWorker<>() {
 
-					return;
-				}
-				registerPasswordConfirmField.setText("");
-				System.out.println(e.getKeyChar());
-				System.out.println("Typed");
-				char typed = e.getKeyChar();
-				typedConfirmPassword = typedConfirmPassword+typed;
-				e.consume();
-		
-				for (int i = 0; i < typedConfirmPassword.length(); i++) {
-					registerPasswordConfirmField.setText(registerPasswordConfirmField.getText() + "*");
-				}
+		        @Override
+		        protected Boolean doInBackground()
+		                throws Exception {
 
-			
-			}
-			
-			@Override
-			public void keyPressed(KeyEvent e) {
-				if (e.getKeyCode() == e.VK_BACK_SPACE) {
-					deleting = true;
-				
-					
-				}
-				
-				if (e.getKeyCode() == e.VK_ENTER) {
-					e.consume();
-					register();
-				}
-			}
-			
-			@Override
-			public void keyReleased(KeyEvent e) {
-				
-				if (e.getKeyCode() == e.VK_BACK_SPACE) {
-					deleting = false;
-				}
-			
-			}
-		});
-		
-		
-		loginPasswordField.addKeyListener(new KeyListener() { 
-			@Override
-			public void keyTyped(KeyEvent e) {
-				if (deleting) { 
-					if (loginPasswordField.getText().length() > 0) {
-						typedPassword = typedPassword.substring(0,loginPasswordField.getText().length()-1); 						
-					}
+		            try {
+		                return UserRepository.login(
+		                    username, password
+		                );
+		            } finally {
+		                Arrays.fill(password, '\0');
+		            }
+		        }
 
-					return;
-				}
-				loginPasswordField.setText("");
-				System.out.println(e.getKeyChar());
-				System.out.println("Typed");
-				char typed = e.getKeyChar();
-				typedPassword = typedPassword+typed;
-				e.consume();
-				charsPassword++;
-				for (int i = 0; i < typedPassword.length(); i++) {
-					loginPasswordField.setText(loginPasswordField.getText() + "*");
-				}
+		        @Override
+		        protected void done() {
 
-			
-			}
-			
-			@Override
-			public void keyPressed(KeyEvent e) {
-				if (e.getKeyCode() == e.VK_BACK_SPACE) {
-					deleting = true;
-		
-					
-				}
-			}
-			
-			@Override
-			public void keyReleased(KeyEvent e) {
-				
-				if (e.getKeyCode() == e.VK_BACK_SPACE) {
-					deleting = false;
-				}
-			
-			}
+		            loginButton.setEnabled(true);
+
+		            try {
+		                boolean success = get();
+
+		                if (success) {
+
+		                    JOptionPane.showMessageDialog(null,
+		                        "Login successful!");
+
+		                    // Open your main application here
+
+		                } else {
+
+		                    JOptionPane.showMessageDialog(null,
+		                        "Invalid username or password.");
+		                }
+
+		            } catch (Exception ex) {
+
+		                ex.printStackTrace();
+
+		                JOptionPane.showMessageDialog(null,
+		                    "Unable to log in. Please try again.");
+		            }
+		        }
+		    };
+
+		    worker.execute();
 		});
 	}
 	
 	
 	public void register() { 
 		String usernameText = loginUsernameField.getText();
-		String passwordText = loginPasswordField.getText();
-		String confirmPasswordText = registerPasswordConfirmField.getText();
-		System.out.println("Register");
-		if (!usernameText.equals("Enter Username Here..") && !passwordText.equals("Enter Password Here..")) {
-			if (typedPassword.equals(typedConfirmPassword)) {
-				setLoginScreen();
-				System.out.println("Creating Account: \nUsername: "+usernameText+"\nPassword: "+passwordText);
-			} else {
-				typedPassword = "";
-				typedConfirmPassword = "";
-				loginPasswordField.setText("");
-				registerPasswordConfirmField.setText("");
-				JOptionPane.showInternalMessageDialog(null,"Password does not match..");
+		char[] passwordText = loginPasswordField.getPassword();
+		char[] confirmPasswordText = registerPasswordConfirmField.getPassword();
+		
+		try {
+			if ((usernameText.trim().isEmpty() || typedPassword.length() < 12) && passwordText.equals(confirmPasswordText)) {
+				JOptionPane.showMessageDialog(null, "Enter a username and a password of at least 12 characters and must match.");
+				return;
 			}
+			
+			String hash = PasswordUtil.hashPassword(passwordText);
+			UserRepository.register(usernameText, hash);
+			JOptionPane.showMessageDialog(null, "Account registered..");
+			loginPasswordField.setText("");
+			loginUsernameField.setText("");
+			registerPasswordConfirmField.setText("");
+		} catch (java.sql.SQLIntegrityConstraintViolationException ex) {
+			JOptionPane.showMessageDialog(null, "Username Taken..");
+		} catch (Exception ex) {
+			ex.printStackTrace();
+			JOptionPane.showMessageDialog(null, "Registration Failed, try again.");
+			
+		} finally {
+			java.util.Arrays.fill(passwordText,'\0');
 		}
+		
+	
 		
 		loginUsernameField.setText("Enter Username Here..");
 		loginPasswordField.setText("Enter Password Here..");
 		registerPasswordConfirmField.setText("");
+		setLoginScreen();
 	}
 	
 	public void setLoginScreen() {
@@ -309,6 +217,8 @@ public class Account extends JFrame implements ActionListener{
 			
 		} else if (e.getSource() == registerButton) {
 			register();
+			
+			
 			
 		} 
 		
