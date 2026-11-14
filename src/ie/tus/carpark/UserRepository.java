@@ -39,12 +39,12 @@ public class UserRepository {
 	}
 	
     public static void register(
-            String username, String passwordHash)
+            String username, String passwordHash, String role)
             throws SQLException {
 
         String sql =
             "INSERT INTO users " +
-            "(username, password_hash) VALUES (?, ?)";
+            "(username, password_hash, role) VALUES (?, ?, ?)";
 
         try (Connection conn =
                 Database.getConnection();
@@ -53,6 +53,7 @@ public class UserRepository {
 
             stmt.setString(1, username);
             stmt.setString(2, passwordHash);
+            stmt.setString(3, role);
             stmt.executeUpdate();
         }
     }

@@ -10,6 +10,8 @@ import java.awt.event.KeyListener;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 
 public class Account extends JFrame implements ActionListener{
 
@@ -27,6 +29,9 @@ public class Account extends JFrame implements ActionListener{
 	private JLabel registerUsername;
 	private JLabel registerPassword;
 	private JLabel registerConfirmPassword;
+	private final JLabel registerRole = new JLabel("Register as");
+	private final JComboBox<String> registerRoleField =
+			new JComboBox<>(new String[] { "Select a role", "Student", "Staff" });
 	
 	private JTextField registerUsernameField;
 	private JLabel registerPasswordField;
@@ -43,12 +48,16 @@ public class Account extends JFrame implements ActionListener{
 	private boolean deleting = false;
 	private int charsPassword = 0;
 	
-	public Account() {
+	// Events
+	private final java.util.function.Consumer<String> onLoginSuccess;
+	
+	public Account(java.util.function.Consumer<String> onLoginSuccess) {
+		this.onLoginSuccess = onLoginSuccess;
 		
 		setSize(400,175);
 		
 		titlePanel = new JPanel();
-		centerPanel = new JPanel(new GridLayout(3,2,6,6));
+		centerPanel = new JPanel(new GridLayout(0,2,6,6));
 		buttonPanel = new JPanel();
 		
 		title = new JLabel("Log In");
@@ -61,7 +70,7 @@ public class Account extends JFrame implements ActionListener{
 		registerPassword = new JLabel("Password: ");
 		registerConfirmPassword = new JLabel("Confirm Password");
 		registerPasswordConfirmField = new JPasswordField("Confirm Password Here..");
-		registerButton = new JButton("Reigster");
+		registerButton = new JButton("Register");
 		
 	
 		setLoginScreen();
@@ -118,8 +127,10 @@ public class Account extends JFrame implements ActionListener{
 		                    JOptionPane.showMessageDialog(null,
 		                        "Login successful!");
 
-		                    // Open your main application here
-
+		                    // Remove login screen
+		                    onLoginSuccess.accept(username);
+		                    dispose();
+		                    
 		                } else {
 
 		                    JOptionPane.showMessageDialog(null,
@@ -140,32 +151,47 @@ public class Account extends JFrame implements ActionListener{
 		});
 	}
 	
+
+	
 	
 	public void register() { 
-		String usernameText = loginUsernameField.getText();
+		String usernameText = loginUsernameField.getText().trim();
+		String role = switch (registerRoleField.getSelectedIndex()) {
+			case 1 -> "student";
+			case 2 -> "staff";
+			default -> null;
+		};
 		char[] passwordText = loginPasswordField.getPassword();
 		char[] confirmPasswordText = registerPasswordConfirmField.getPassword();
 		
 		try {
-			if ((usernameText.trim().isEmpty() || typedPassword.length() < 12) && passwordText.equals(confirmPasswordText)) {
+			if (role == null) {
+				JOptionPane.showMessageDialog(this, "Choose Student or Staff.");
+				return;
+			}
+			if (usernameText.isEmpty() || usernameText.equals("Enter Username Here..")
+					|| passwordText.length < 12 || !Arrays.equals(passwordText, confirmPasswordText)) {
 				JOptionPane.showMessageDialog(null, "Enter a username and a password of at least 12 characters and must match.");
 				return;
 			}
 			
 			String hash = PasswordUtil.hashPassword(passwordText);
-			UserRepository.register(usernameText, hash);
+			UserRepository.register(usernameText, hash, role);
 			JOptionPane.showMessageDialog(null, "Account registered..");
 			loginPasswordField.setText("");
 			loginUsernameField.setText("");
 			registerPasswordConfirmField.setText("");
 		} catch (java.sql.SQLIntegrityConstraintViolationException ex) {
 			JOptionPane.showMessageDialog(null, "Username Taken..");
+			return;
 		} catch (Exception ex) {
 			ex.printStackTrace();
 			JOptionPane.showMessageDialog(null, "Registration Failed, try again.");
+			return;
 			
 		} finally {
-			java.util.Arrays.fill(passwordText,'\0');
+			Arrays.fill(passwordText, '\0');
+			Arrays.fill(confirmPasswordText, '\0');
 		}
 		
 	
@@ -178,6 +204,9 @@ public class Account extends JFrame implements ActionListener{
 	
 	public void setLoginScreen() {
 		title.setText("Login");
+		setSize(400, 175);
+		centerPanel.remove(registerRole);
+		centerPanel.remove(registerRoleField);
 		buttonPanel.remove(registerButton);
 		centerPanel.remove(registerConfirmPassword); centerPanel.remove(registerPasswordConfirmField);
 		titlePanel.add(title,BorderLayout.CENTER);
@@ -190,22 +219,28 @@ public class Account extends JFrame implements ActionListener{
 		add(titlePanel,BorderLayout.NORTH);
 		add(centerPanel,BorderLayout.CENTER);
 		add(buttonPanel,BorderLayout.SOUTH);
+		revalidate();
 		repaint();
 	}
 	
 	public void setRegisterScreen() {
 		title.setText("Register");
+		setSize(400, 235);
+		registerRoleField.setSelectedIndex(0);
 		buttonPanel.remove(loginButton);
 		buttonPanel.remove(createAccountButton);
 		titlePanel.add(title,BorderLayout.CENTER);
 		centerPanel.add(loginUsername); centerPanel.add(loginUsernameField);
 		centerPanel.add(loginPassword); centerPanel.add(loginPasswordField);
 		centerPanel.add(registerConfirmPassword); centerPanel.add(registerPasswordConfirmField);
+		centerPanel.add(registerRole);
+		centerPanel.add(registerRoleField);
 		buttonPanel.add(registerButton);
 		
 		add(titlePanel,BorderLayout.NORTH);
 		add(centerPanel,BorderLayout.CENTER);
 		add(buttonPanel,BorderLayout.SOUTH);
+		revalidate();
 		repaint();
 	}
 
