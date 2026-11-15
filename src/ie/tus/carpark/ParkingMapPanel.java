@@ -142,8 +142,8 @@ public final class ParkingMapPanel extends JPanel {
         throw new IllegalArgumentException("Unknown parking bay: " + bayId);
     }
 
-    public void focusNear(double imageX, double imageY) {
-        nearby = bays.stream()
+    private List<Bay> nearestBays(double imageX, double imageY) {
+        return bays.stream()
                 .sorted(Comparator.comparingDouble(bay -> {
                     Rectangle2D bounds = bay.shape.getBounds2D();
                     return Point2D.distanceSq(imageX, imageY,
@@ -151,6 +151,20 @@ public final class ParkingMapPanel extends JPanel {
                 }))
                 .limit(12)
                 .toList();
+    }
+
+    List<String> nearestBayIds(double imageX, double imageY) {
+        return nearestBays(imageX, imageY).stream().map(bay -> bay.id).toList();
+    }
+
+    void focusSelectedBay() {
+        if (selected == null) return;
+        nearby = List.of();
+        focus(selected.shape.getBounds2D(), 3.0, 36);
+    }
+
+    public void focusNear(double imageX, double imageY) {
+        nearby = nearestBays(imageX, imageY);
         if (nearby.isEmpty()) {
             showCampus();
             return;

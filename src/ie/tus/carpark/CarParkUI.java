@@ -15,6 +15,7 @@ import javax.swing.SwingWorker;
 public class CarParkUI extends JFrame {
     private final ParkingMapPanel mapPanel;
     private final JLabel status = new JLabel("Log in to select a bay.");
+    private final javax.swing.JButton findParking = new javax.swing.JButton("Find parking");
     private String username;
     private String pendingBay;
     private SwingWorker<ParkingRepository.Access, Void> bayCheck;
@@ -36,7 +37,7 @@ public class CarParkUI extends JFrame {
         new Account(this::onLoginSuccess);
     }
 
-    private JPanel createBuildingFilter() {
+    private JComboBox<Object> createBuildingPicker() {
         Building[] buildings = {
             new Building("Auburn Building G", 349, 421),
             new Building("Auburn Building H", 345, 355),
@@ -58,7 +59,14 @@ public class CarParkUI extends JFrame {
         for (Building building : buildings) {
             picker.addItem(building);
         }
-        picker.setPreferredSize(new java.awt.Dimension(270, picker.getPreferredSize().height));
+        picker.setPreferredSize(new java.awt.Dimension(195, picker.getPreferredSize().height));
+        return picker;
+    }
+
+    private JPanel createBuildingFilter() {
+        JComboBox<Object> picker = createBuildingPicker();
+        findParking.setEnabled(false);
+        findParking.addActionListener(event -> openParkingPicker());
         picker.addActionListener(event -> {
             if (picker.getSelectedItem() instanceof Building building) {
                 mapPanel.focusNear(building.mapX() * 3.0, building.mapY() * 3.0);
@@ -72,7 +80,18 @@ public class CarParkUI extends JFrame {
         JPanel filter = new JPanel(new FlowLayout(FlowLayout.LEADING));
         filter.add(label);
         filter.add(picker);
-        return filter;
+        JPanel toolbar = new JPanel(new BorderLayout());
+        toolbar.add(filter, BorderLayout.CENTER);
+        toolbar.add(findParking, BorderLayout.EAST);
+        return toolbar;
+    }
+
+    private void openParkingPicker() {
+        String account = username;
+        new ParkingPicker(this, createBuildingPicker(), building -> {
+            Building selected = (Building) building;
+            return mapPanel.nearestBayIds(selected.mapX() * 3.0, selected.mapY() * 3.0);
+        }, account, bayId -> selectBay(bayId, true)).setVisible(true);
     }
 
     private record Building(String name, int mapX, int mapY) {
@@ -83,12 +102,17 @@ public class CarParkUI extends JFrame {
 
     private void onLoginSuccess(String authenticatedUsername) {
         username = authenticatedUsername;
+        findParking.setEnabled(true);
         status.setText("Click a parking bay to check availability.");
     }
 
     private void checkBaySelection(String bayId) {
-        boolean deselect = bayId == null || bayId.equals(pendingBay)
-                || bayId.equals(mapPanel.getSelectedBayId());
+        selectBay(bayId, false);
+    }
+
+    private void selectBay(String bayId, boolean fromPicker) {
+        boolean deselect = bayId == null || !fromPicker && (bayId.equals(pendingBay)
+                || bayId.equals(mapPanel.getSelectedBayId()));
         if (bayCheck != null) {
             bayCheck.cancel(true);
             bayCheck = null;
@@ -126,6 +150,7 @@ public class CarParkUI extends JFrame {
                     switch (get()) {
                         case AVAILABLE -> {
                             mapPanel.setSelectedBay(bayId);
+                            if (fromPicker) mapPanel.focusSelectedBay();
                             status.setText(bayId + " selected");
                         }
                         case UNAVAILABLE -> status.setText(bayId + " is unavailable.");
