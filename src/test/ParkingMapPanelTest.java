@@ -14,7 +14,7 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 
-public class ParkingMapOccupancyTest {
+public class ParkingMapPanelTest {
     @Test
     public void bayDisplaysGreenYellowOrangeAndRed() throws Exception {
         SwingUtilities.invokeAndWait(() -> {

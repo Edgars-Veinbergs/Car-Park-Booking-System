@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Comparator;
 import java.util.Objects;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.function.Consumer;
 import javax.swing.*;
 
@@ -21,6 +23,7 @@ public final class ParkingMapPanel extends JPanel {
     private Consumer<String> onBayClick = id -> {};
     private Bay hovered;
     private Bay selected;
+    private Map<String, Color> occupancyColors = Map.of();
     private List<Bay> nearby = List.of();
     private Point2D.Double destination;
     private double zoom = 0.25;
@@ -119,6 +122,18 @@ public final class ParkingMapPanel extends JPanel {
 
     public void setBayClickListener(Consumer<String> listener) {
         onBayClick = Objects.requireNonNull(listener);
+    }
+
+    public void setBayOccupancy(Map<String, Integer> bookedSlots, int totalSlots) {
+        Objects.requireNonNull(bookedSlots, "bookedSlots");
+        ParkingSchedule.occupancyColor(0, totalSlots);
+        Map<String, Color> colors = new HashMap<>();
+        for (Bay bay : bays) {
+            int booked = bookedSlots.getOrDefault(bay.id, 0);
+            colors.put(bay.id, ParkingSchedule.occupancyColor(booked, totalSlots));
+        }
+        occupancyColors = Map.copyOf(colors);
+        repaint();
     }
 
     public String getSelectedBayId() {
@@ -261,6 +276,13 @@ public final class ParkingMapPanel extends JPanel {
             canvas.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
             canvas.setStroke(new BasicStroke((float) (1.0 / zoom)));
+            for (Bay bay : bays) {
+                Color color = occupancyColors.get(bay.id);
+                if (color != null) {
+                    canvas.setColor(color);
+                    canvas.fill(bay.shape);
+                }
+            }
             for (Bay bay : nearby) {
                 canvas.setColor(new Color(255, 209, 61, 92));
                 canvas.fill(bay.shape);
