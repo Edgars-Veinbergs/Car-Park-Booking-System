@@ -18,7 +18,7 @@ public class CarParkUI extends JFrame {
     private final ParkingMapPanel mapPanel;
     private final JLabel status = new JLabel("Log in to select a bay.");
     private final JButton findParking = new JButton("Find parking");
-    private final JButton bookButton = new JButton("Book selected hour");
+
     private final JButton refreshButton = new JButton("Refresh availability");
     private final JSpinner bookingDate = new JSpinner(new SpinnerDateModel());
     private final Clock clock;
@@ -27,16 +27,17 @@ public class CarParkUI extends JFrame {
     private final JButton refreshBookings = new JButton("Refresh bookings");
     private final JLabel bookingsStatus = new JLabel("Log in to see your bookings.");
     private final DefaultTableModel bookingsModel = new DefaultTableModel(
-            new String[] {"Bay", "Date", "Start", "End"}, 0) {
+            new String[] {"Bay", "Date", "Start", "End", "Email"}, 0) {
         @Override public boolean isCellEditable(int row, int column) {
             return false;
         }
     };
     private SwingWorker<List<BookingRepository.Booking>, Void> bookingsCheck;
-    private final ParkingSlotPicker slotPicker = new ParkingSlotPicker(this::chooseSlot);
+    private BookingDialog bookingDialog;
+    private SwingWorker<List<LocalDateTime>, Void> hoursCheck;
     private String username;
     private String pendingBay;
-    private LocalDateTime selectedSlot;
+
     private SwingWorker<BayHours, Void> bayCheck;
     private SwingWorker<Map<String, Integer>, Void> dayCheck;
     private SwingWorker<Void, Void> bookingTask;
@@ -85,6 +86,7 @@ public class CarParkUI extends JFrame {
 
     private void advanceBookingDate() {
         LocalDate first = firstBookableDate();
+        if (bookingDialog != null) bookingDialog.advanceDate(first);
         if (bookingTask == null && selectedDate().isBefore(first)) {
             setBookingDate(first);
         }
@@ -125,7 +127,7 @@ public class CarParkUI extends JFrame {
                     for (BookingRepository.Booking booking : rows) {
                         bookingsModel.addRow(new Object[] {booking.bayId(),
                                 booking.start().toLocalDate(), booking.start().toLocalTime(),
-                                booking.end().toLocalTime()});
+                                booking.end().toLocalTime(), booking.email()});
                     }
                     bookingsStatus.setText(rows.isEmpty()
                             ? "You have no bookings." : rows.size() + " booking(s)");
@@ -161,19 +163,13 @@ public class CarParkUI extends JFrame {
             status.setText(username == null ? "Log in to select a bay."
                     : "Choose a bay for " + selectedDate() + ".");
         });
-        bookButton.setEnabled(false);
-        bookButton.addActionListener(event -> bookSelectedHour());
-        JPanel slotRow = new JPanel(new FlowLayout(FlowLayout.LEADING));
-        slotRow.add(slotPicker);
-        slotRow.add(bookButton);
-
         JPanel legend = new JPanel(new FlowLayout(FlowLayout.LEADING));
         legend.add(new JLabel("Daily bookings"));
         legend.add(new JLabel("Green: none   Yellow: some   Orange: 80%+   Red: full / closed"));
         JPanel controls = new JPanel();
         controls.setLayout(new BoxLayout(controls, BoxLayout.Y_AXIS));
         controls.add(dateRow);
-        controls.add(slotRow);
+
         controls.add(legend);
         controls.add(status);
         return controls;
@@ -184,21 +180,15 @@ public class CarParkUI extends JFrame {
                 .atZone(BookingRepository.CAMPUS_ZONE).toLocalDate();
     }
 
-    private void chooseSlot(LocalDateTime slot) {
-        selectedSlot = slot;
-        bookButton.setEnabled(slot != null && username != null && bookingTask == null
-                && mapPanel.getSelectedBayId() != null);
-    }
-
     private void clearBaySelection() {
         if (bayCheck != null) {
             bayCheck.cancel(true);
             bayCheck = null;
         }
         pendingBay = null;
-        selectedSlot = null;
-        bookButton.setEnabled(false);
-        slotPicker.setAvailableSlots(List.of());
+
+
+
         mapPanel.setSelectedBay(null);
     }
 
@@ -274,7 +264,7 @@ public class CarParkUI extends JFrame {
         findParking.setEnabled(true);
         refreshButton.setEnabled(true);
         refreshOccupancy();
-        status.setText("Choose a bay, an available hour, then Book selected hour.");
+        status.setText("Choose a bay to open its booking form.");
     }
 
     private void refreshAvailability() {
@@ -361,8 +351,8 @@ public class CarParkUI extends JFrame {
                     } else {
                         mapPanel.setSelectedBay(bayId);
                         if (fromPicker) mapPanel.focusSelectedBay();
-                        slotPicker.setAvailableSlots(result.hours());
                         status.setText(bayId + ": choose an hourly slot for " + date + ".");
+                        openBookingDialog(bayId, date, result.hours());
                     }
                 } catch (InterruptedException error) {
                     Thread.currentThread().interrupt();
@@ -374,19 +364,56 @@ public class CarParkUI extends JFrame {
         bayCheck.execute();
     }
 
-    private void bookSelectedHour() {
-        String bayId = mapPanel.getSelectedBayId();
-        LocalDateTime slot = selectedSlot;
-        if (username == null || bayId == null || slot == null || bookingTask != null) return;
+    private void openBookingDialog(String bayId, LocalDate date, List<LocalDateTime> hours) {
+        BookingDialog dialog = new BookingDialog(this, bayId, date,
+                changedDate -> loadDialogHours(bayId, changedDate), this::bookSelectedHour);
+        bookingDialog = dialog;
+        dialog.setAvailableSlots(hours);
+        dialog.setVisible(true);
+        if (hoursCheck != null) {
+            hoursCheck.cancel(true);
+            hoursCheck = null;
+        }
+        if (bookingDialog == dialog) bookingDialog = null;
+    }
+
+    private void loadDialogHours(String bayId, LocalDate date) {
+        if (hoursCheck != null) hoursCheck.cancel(true);
+        BookingDialog dialog = bookingDialog;
         String account = username;
-        bookButton.setEnabled(false);
+        hoursCheck = new SwingWorker<>() {
+            @Override protected List<LocalDateTime> doInBackground() throws Exception {
+                return bookings.availableSlots(account, bayId, date);
+            }
+
+            @Override protected void done() {
+                if (hoursCheck != this || bookingDialog != dialog) return;
+                hoursCheck = null;
+                try {
+                    dialog.setAvailableSlots(get());
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException error) {
+                    dialog.showAvailabilityError();
+                    error.getCause().printStackTrace();
+                }
+            }
+        };
+        hoursCheck.execute();
+    }
+
+    private void bookSelectedHour(BookingDialog.Request request) {
+        if (username == null || bookingTask != null) return;
+        String account = username;
+        BookingDialog dialog = bookingDialog;
+        dialog.setBookingInProgress(true);
         bookingDate.setEnabled(false);
         findParking.setEnabled(false);
         refreshButton.setEnabled(false);
-        status.setText("Booking " + bayId + "...");
+        status.setText("Booking " + request.bayId() + "...");
         bookingTask = new SwingWorker<>() {
             @Override protected Void doInBackground() throws Exception {
-                bookings.book(account, bayId, slot);
+                bookings.book(account, request.bayId(), request.slot(), request.email());
                 return null;
             }
 
@@ -395,31 +422,36 @@ public class CarParkUI extends JFrame {
                 bookingDate.setEnabled(true);
                 findParking.setEnabled(true);
                 refreshButton.setEnabled(true);
-                clearBaySelection();
-                refreshOccupancy();
                 try {
                     get();
+                    dialog.dispose();
+                    setBookingDate(request.slot().toLocalDate());
+                    advanceBookingDate();
+                    clearBaySelection();
+                    refreshOccupancy();
                     refreshMyBookings();
-                    String message = "Booked " + bayId + " on " + slot.toLocalDate()
-                            + " from " + slot.toLocalTime() + " to "
-                            + slot.plusHours(1).toLocalTime() + ".";
+                    String message = "Booked " + request.bayId() + " on " + request.slot().toLocalDate()
+                            + " from " + request.slot().toLocalTime() + " to "
+                            + request.slot().plusHours(1).toLocalTime() + ".";
                     status.setText(message);
                     JOptionPane.showMessageDialog(CarParkUI.this, message,
                             "Booking confirmed", JOptionPane.INFORMATION_MESSAGE);
                 } catch (InterruptedException error) {
                     Thread.currentThread().interrupt();
+                    dialog.setBookingInProgress(false);
                     status.setText("Booking interrupted. Refresh before trying again.");
                 } catch (ExecutionException error) {
-                    Throwable cause = error.getCause();
-                    status.setText("Booking failed. Choose the bay again to refresh its free hours.");
-                    JOptionPane.showMessageDialog(CarParkUI.this, cause.getMessage(),
+                    dialog.setBookingInProgress(false);
+                    loadDialogHours(request.bayId(), request.slot().toLocalDate());
+                    refreshOccupancy();
+                    status.setText("Booking failed. Available hours have been refreshed.");
+                    JOptionPane.showMessageDialog(dialog, error.getCause().getMessage(),
                             "Could not book", JOptionPane.WARNING_MESSAGE);
                 }
             }
         };
         bookingTask.execute();
     }
-
     private void reportDatabaseError(Throwable error) {
         status.setText("Could not load parking data. Check MySQL and sql/hourly-bookings.sql.");
         error.printStackTrace();
@@ -427,6 +459,11 @@ public class CarParkUI extends JFrame {
 
     @Override public void dispose() {
         dateTimer.stop();
+        if (hoursCheck != null) {
+            hoursCheck.cancel(true);
+            hoursCheck = null;
+        }
+        if (bookingDialog != null) bookingDialog.dispose();
         if (bookingsCheck != null) {
             bookingsCheck.cancel(true);
             bookingsCheck = null;

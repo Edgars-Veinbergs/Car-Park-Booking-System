@@ -33,7 +33,10 @@ public final class BookingRepository {
         this.clock = Objects.requireNonNull(clock).withZone(CAMPUS_ZONE);
     }
 
-    public record Booking(String bayId, LocalDateTime start) {
+    public record Booking(String bayId, LocalDateTime start, String email) {
+        public Booking(String bayId, LocalDateTime start) {
+            this(bayId, start, null);
+        }
         public LocalDateTime end() {
             return start.plusHours(1);
         }
@@ -44,7 +47,7 @@ public final class BookingRepository {
         List<Booking> result = new java.util.ArrayList<>();
         try (var connection = Database.getConnection();
              var statement = connection.prepareStatement("""
-                     SELECT bay_id, slot_start FROM parking_bookings
+                     SELECT bay_id, slot_start, email FROM parking_bookings
                      WHERE username = ? ORDER BY slot_start DESC, bay_id
                      """)) {
             statement.setString(1, username);
@@ -52,7 +55,7 @@ public final class BookingRepository {
             try (var rows = statement.executeQuery()) {
                 while (rows.next()) {
                     result.add(new Booking(rows.getString("bay_id"),
-                            rows.getTimestamp("slot_start").toLocalDateTime()));
+                            rows.getTimestamp("slot_start").toLocalDateTime(), rows.getString("email")));
                 }
             }
         }
@@ -143,7 +146,23 @@ public final class BookingRepository {
         }
         return slots;
     }
+    static String normalizeEmail(String email) {
+        if (email == null || email.isBlank()) return null;
+        String normalized = email.trim();
+        if (normalized.length() > 254 || normalized.chars().anyMatch(Character::isWhitespace)
+                || !normalized.matches("[^@]+@[^@]+[.][^@]+")) {
+            throw new IllegalArgumentException("Enter a valid email address or leave it blank.");
+        }
+        return normalized;
+    }
+
     public void book(String username, String bayId, LocalDateTime slot) throws SQLException {
+        book(username, bayId, slot, null);
+    }
+
+    public void book(String username, String bayId, LocalDateTime slot, String email)
+            throws SQLException {
+        String contactEmail = normalizeEmail(email);
         validateBay(bayId);
         Objects.requireNonNull(slot, "slot");
         ParkingSchedule.validateSlot(slot.toLocalDate().atTime(OPENING_HOUR, 0),
@@ -174,12 +193,13 @@ public final class BookingRepository {
                         slot.toLocalDate().atTime(CLOSING_HOUR, 0), slot,
                         Set.of(), LocalDateTime.now(clock));
                 try (var statement = connection.prepareStatement("""
-                        INSERT INTO parking_bookings (bay_id, slot_start, username)
-                        VALUES (?, ?, ?)
+                        INSERT INTO parking_bookings (bay_id, slot_start, username, email)
+                        VALUES (?, ?, ?, ?)
                         """)) {
                     statement.setString(1, bayId);
                     statement.setTimestamp(2, Timestamp.valueOf(slot));
                     statement.setString(3, username);
+                    statement.setString(4, contactEmail);
                     statement.setQueryTimeout(5);
                     statement.executeUpdate();
                 }

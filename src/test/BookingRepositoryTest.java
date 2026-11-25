@@ -117,6 +117,20 @@ public class BookingRepositoryTest {
         assertTrue(bookings.findByUsername("unknown_test_account").isEmpty());
     }
 
+    @Test
+    public void bookingSavesTheOptionalEmail() throws Exception {
+        bookings.book(firstUser, "SHARED-001", date.atTime(8, 0), "student@example.com");
+        assertEquals("student@example.com", bookings.findByUsername(firstUser).get(0).email());
+    }
+
+    @Test
+    public void blankEmailIsAllowedAndMalformedEmailIsRejected() throws Exception {
+        assertThrows(IllegalArgumentException.class, () ->
+                bookings.book(firstUser, "SHARED-001", date.atTime(8, 0), "invalid-email"));
+        bookings.book(firstUser, "SHARED-001", date.atTime(8, 0), "");
+        assertNull(bookings.findByUsername(firstUser).get(0).email());
+    }
+
     private boolean attemptBooking(CountDownLatch start, String username,
                                   java.time.LocalDateTime slot) throws Exception {
         start.await();

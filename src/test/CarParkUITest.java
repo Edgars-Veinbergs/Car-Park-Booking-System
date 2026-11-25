@@ -29,6 +29,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNull;
 
 public class CarParkUITest {
     @Test
@@ -60,7 +61,7 @@ public class CarParkUITest {
     }
 
     @Test
-    public void bookingDateAndHourlySlotControlsAreDisplayed() throws Exception {
+    public void mapDateIsDisplayedAndHourlyBookingUsesAPopup() throws Exception {
         withUI(ui -> {
             JSpinner date = findComponent(ui.getContentPane(), JSpinner.class,
                     spinner -> spinner.getModel() instanceof SpinnerDateModel);
@@ -74,13 +75,11 @@ public class CarParkUITest {
             }
             assertEquals(expected, shownDate);
 
-            ParkingSlotPicker slots = findComponent(ui.getContentPane(),
-                    ParkingSlotPicker.class, picker -> true);
-            assertNotNull("Hourly slot picker must be present", slots);
-            assertTrue("Hourly slot picker must be visible", slots.isShowing());
-            JComboBox<?> dropdown = findComponent(slots, JComboBox.class, combo -> true);
-            assertNotNull(dropdown);
-            assertFalse("Choose a bay before selecting an hour", dropdown.isEnabled());
+            assertNull("Hourly selection belongs in the booking popup",
+                    findComponent(ui.getContentPane(), ParkingSlotPicker.class, picker -> true));
+            assertNull("Booking confirmation belongs in the booking popup",
+                    findComponent(ui.getContentPane(), JButton.class,
+                            button -> "Book selected hour".equals(button.getText())));
         });
     }
 
