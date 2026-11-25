@@ -124,6 +124,11 @@ public final class ParkingMapPanel extends JPanel {
         onBayClick = Objects.requireNonNull(listener);
     }
 
+    public void clearBayOccupancy() {
+        occupancyColors = Map.of();
+        repaint();
+    }
+
     public void setBayOccupancy(Map<String, Integer> bookedSlots, int totalSlots) {
         Objects.requireNonNull(bookedSlots, "bookedSlots");
         ParkingSchedule.occupancyColor(0, totalSlots);
@@ -285,7 +290,7 @@ public final class ParkingMapPanel extends JPanel {
             }
             for (Bay bay : nearby) {
                 canvas.setColor(new Color(255, 209, 61, 92));
-                canvas.fill(bay.shape);
+                if (occupancyColors.isEmpty()) canvas.fill(bay.shape);
                 canvas.setColor(new Color(116, 78, 10));
                 canvas.draw(bay.shape);
             }
@@ -293,9 +298,9 @@ public final class ParkingMapPanel extends JPanel {
                 canvas.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                         RenderingHints.VALUE_ANTIALIAS_ON);
                 canvas.setColor(new Color(22, 210, 93, 185));
-                canvas.fill(selected.shape);
+                if (occupancyColors.isEmpty()) canvas.fill(selected.shape);
                 canvas.setStroke(new BasicStroke((float) (2.0 / zoom)));
-                canvas.setColor(new Color(0, 100, 54));
+                canvas.setColor(new Color(0, 65, 110));
                 canvas.draw(selected.shape);
             }
             if (hovered != null && hovered != selected) {

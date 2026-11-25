@@ -68,7 +68,7 @@ final class ParkingRepository {
         }
     }
 
-    private static boolean canUseBay(String role, String bayId) {
+    static boolean canUseBay(String role, String bayId) {
         boolean student = "student".equalsIgnoreCase(role);
         boolean staff = "staff".equalsIgnoreCase(role);
         return "admin".equalsIgnoreCase(role)

@@ -20,7 +20,7 @@ final class ParkingPicker extends JDialog {
     private SwingWorker<List<String>, Void> lookup;
 
     ParkingPicker(JFrame owner, JComboBox<Object> buildings,
-                  Function<Object, List<String>> nearbyBays, String username,
+                  Function<Object, List<String>> nearbyBays, String username, java.time.LocalDate date,
                   Consumer<String> onBaySelected) {
         super(owner, "Find parking by building", true);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
@@ -65,7 +65,7 @@ final class ParkingPicker extends JDialog {
             lookup = new SwingWorker<>() {
                 @Override
                 protected List<String> doInBackground() throws Exception {
-                    return ParkingRepository.availableBays(username, candidates);
+                    return new BookingRepository().availableBays(username, candidates, date);
                 }
 
                 @Override

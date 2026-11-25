@@ -1,0 +1,131 @@
+package test;
+
+import ie.tus.carpark.BookingRepository;
+import ie.tus.carpark.Database;
+import ie.tus.carpark.PasswordUtil;
+import ie.tus.carpark.UserRepository;
+import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
+
+public class BookingRepositoryTest {
+    private final BookingRepository bookings = new BookingRepository(Clock.fixed(
+            Instant.parse("2090-01-01T07:00:00Z"), ZoneId.of("Europe/Dublin")));
+    private final LocalDate date = LocalDate.of(2091, 1, 1)
+            .plusDays(java.util.concurrent.ThreadLocalRandom.current().nextInt(36500));
+    private String firstUser;
+    private String secondUser;
+
+    @Before
+    public void createTestAccounts() throws Exception {
+        String password = System.getenv("MYSQL_APP_PASSWORD");
+        assumeTrue("MySQL integration test requires MYSQL_APP_PASSWORD",
+                password != null && !password.isBlank());
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        firstUser = "slot_a_" + suffix;
+        secondUser = "slot_b_" + suffix;
+        String hash = PasswordUtil.hashPassword("test-password-123".toCharArray());
+        UserRepository.register(firstUser, hash, "student");
+        UserRepository.register(secondUser, hash, "student");
+    }
+
+    @After
+    public void removeTestAccountsAndBookings() throws SQLException {
+        if (firstUser == null) return;
+        try (var connection = Database.getConnection()) {
+            for (String table : new String[] {"parking_bookings", "users"}) {
+                try (var statement = connection.prepareStatement(
+                        "DELETE FROM " + table + " WHERE username IN (?, ?)")) {
+                    statement.setString(1, firstUser);
+                    statement.setString(2, secondUser);
+                    statement.executeUpdate();
+                }
+            }
+        }
+    }
+
+    @Test
+    public void bookingRemovesOnlyTheChosenHourOnThatDate() throws Exception {
+        var slot = date.atTime(8, 0);
+        bookings.book(firstUser, "SHARED-001", slot);
+        assertFalse(bookings.availableSlots(firstUser, "SHARED-001", date).contains(slot));
+        assertEquals(9, bookings.availableSlots(firstUser, "SHARED-001", date).size());
+        assertEquals(10, bookings.availableSlots(firstUser, "SHARED-001", date.plusDays(1)).size());
+        assertTrue(bookings.bookedSlots(date).get("SHARED-001").contains(slot));
+        assertThrows(SQLException.class, () -> bookings.book(secondUser, "SHARED-001", slot));
+    }
+
+    @Test
+    public void studentCannotBookStaffBayOrTwoBaysInTheSameHour() throws Exception {
+        var slot = date.atTime(9, 0);
+        assertThrows(SQLException.class, () -> bookings.book(firstUser, "STAFF-001", slot));
+        assertThrows(IllegalArgumentException.class, () ->
+                bookings.book(firstUser, "UNKNOWN-001", slot));
+        bookings.book(firstUser, "SHARED-001", slot);
+        assertThrows(SQLException.class, () -> bookings.book(firstUser, "SHARED-002", slot));
+        bookings.book(firstUser, "SHARED-002", slot.plusHours(1));
+    }
+
+    @Test
+    public void simultaneousBookingsHaveExactlyOneWinner() throws Exception {
+        var start = new CountDownLatch(1);
+        var slot = date.atTime(10, 0);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var first = executor.submit(() -> attemptBooking(start, firstUser, slot));
+            var second = executor.submit(() -> attemptBooking(start, secondUser, slot));
+            start.countDown();
+            int successes = (first.get() ? 1 : 0) + (second.get() ? 1 : 0);
+            assertEquals(1, successes);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void fullyBookedDayIsRemovedFromTheBuildingPicker() throws Exception {
+        for (int hour = 8; hour < 18; hour++) {
+            bookings.book(firstUser, "SHARED-001", date.atTime(hour, 0));
+        }
+        assertTrue(bookings.availableSlots(secondUser, "SHARED-001", date).isEmpty());
+        assertFalse(bookings.availableBays(secondUser,
+                java.util.List.of("SHARED-001", "SHARED-002"), date).contains("SHARED-001"));
+        assertEquals(Integer.valueOf(10), bookings.occupancy(date).get("SHARED-001"));
+    }
+
+    @Test
+    public void myBookingsShowsOnlyTheRequestedAccount() throws Exception {
+        var start = date.atTime(8, 0);
+        bookings.book(firstUser, "SHARED-001", start);
+        bookings.book(secondUser, "SHARED-002", start.plusHours(1));
+
+        var mine = bookings.findByUsername(firstUser);
+
+        assertEquals(1, mine.size());
+        assertEquals("SHARED-001", mine.get(0).bayId());
+        assertEquals(start, mine.get(0).start());
+        assertTrue(bookings.findByUsername("unknown_test_account").isEmpty());
+    }
+
+    private boolean attemptBooking(CountDownLatch start, String username,
+                                  java.time.LocalDateTime slot) throws Exception {
+        start.await();
+        try {
+            bookings.book(username, "SHARED-001", slot);
+            return true;
+        } catch (SQLException conflict) {
+            if ("23000".equals(conflict.getSQLState())) return false;
+            throw conflict;
+        }
+    }
+}

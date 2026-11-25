@@ -1,6 +1,17 @@
 package test;
 
 import ie.tus.carpark.CarParkUI;
+import ie.tus.carpark.ParkingSlotPicker;
+import javax.swing.JSpinner;
+import javax.swing.SpinnerDateModel;
+import java.time.LocalDate;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalTime;
+import javax.swing.JTabbedPane;
+import java.util.function.Supplier;
+import java.time.ZoneId;
+import java.util.Date;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Window;
@@ -48,11 +59,74 @@ public class CarParkUITest {
         });
     }
 
+    @Test
+    public void bookingDateAndHourlySlotControlsAreDisplayed() throws Exception {
+        withUI(ui -> {
+            JSpinner date = findComponent(ui.getContentPane(), JSpinner.class,
+                    spinner -> spinner.getModel() instanceof SpinnerDateModel);
+            assertNotNull("Booking date must be present", date);
+            assertTrue("Booking date must be visible", date.isShowing());
+            LocalDate shownDate = ((Date) date.getValue()).toInstant()
+                    .atZone(ZoneId.of("Europe/Dublin")).toLocalDate();
+            LocalDate expected = LocalDate.now(ZoneId.of("Europe/Dublin"));
+            if (!LocalTime.now(ZoneId.of("Europe/Dublin")).isBefore(LocalTime.of(18, 0))) {
+                expected = expected.plusDays(1);
+            }
+            assertEquals(expected, shownDate);
+
+            ParkingSlotPicker slots = findComponent(ui.getContentPane(),
+                    ParkingSlotPicker.class, picker -> true);
+            assertNotNull("Hourly slot picker must be present", slots);
+            assertTrue("Hourly slot picker must be visible", slots.isShowing());
+            JComboBox<?> dropdown = findComponent(slots, JComboBox.class, combo -> true);
+            assertNotNull(dropdown);
+            assertFalse("Choose a bay before selecting an hour", dropdown.isEnabled());
+        });
+    }
+
+    @Test
+    public void myBookingsHasItsOwnTab() throws Exception {
+        withUI(ui -> {
+            JTabbedPane tabs = findComponent(ui.getContentPane(), JTabbedPane.class, pane -> true);
+            assertNotNull("Bookings must have a separate tab", tabs);
+            assertTrue(tabs.indexOfTab("My bookings") >= 0);
+        });
+    }
+
+    @Test
+    public void startupUsesTomorrowOnceCollegeCloses() throws Exception {
+        Clock afterClosing = Clock.fixed(
+                Instant.parse("2026-12-01T18:00:00Z"), ZoneId.of("Europe/Dublin"));
+        withUI(() -> new CarParkUI(afterClosing), ui ->
+                assertEquals(LocalDate.of(2026, 12, 2), bookingDate(ui)));
+    }
+
+    @Test
+    public void startupKeepsTodayBeforeClosing() throws Exception {
+        Clock beforeClosing = Clock.fixed(
+                Instant.parse("2026-12-01T17:59:00Z"), ZoneId.of("Europe/Dublin"));
+        withUI(() -> new CarParkUI(beforeClosing), ui ->
+                assertEquals(LocalDate.of(2026, 12, 1), bookingDate(ui)));
+    }
+
+    private static LocalDate bookingDate(CarParkUI ui) {
+        JSpinner spinner = findComponent(ui.getContentPane(), JSpinner.class,
+                value -> value.getModel() instanceof SpinnerDateModel);
+        assertNotNull(spinner);
+        return ((Date) spinner.getValue()).toInstant()
+                .atZone(ZoneId.of("Europe/Dublin")).toLocalDate();
+    }
+
     private static void withUI(Consumer<CarParkUI> check) throws Exception {
+        withUI(CarParkUI::new, check);
+    }
+
+    private static void withUI(Supplier<CarParkUI> create, Consumer<CarParkUI> check)
+            throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             List<Window> existing = Arrays.asList(Window.getWindows());
             try {
-                check.accept(new CarParkUI());
+                check.accept(create.get());
             } finally {
                 for (Window window : Window.getWindows()) {
                     if (!existing.contains(window)) {
