@@ -95,7 +95,7 @@ public class BookingRepositoryTest {
     @Test
     public void fullyBookedDayIsRemovedFromTheBuildingPicker() throws Exception {
         for (int hour = 8; hour < 18; hour++) {
-            bookings.book(firstUser, "SHARED-001", date.atTime(hour, 0));
+            bookings.book(hour < 13 ? firstUser : secondUser, "SHARED-001", date.atTime(hour, 0));
         }
         assertTrue(bookings.availableSlots(secondUser, "SHARED-001", date).isEmpty());
         assertFalse(bookings.availableBays(secondUser,
@@ -129,6 +129,70 @@ public class BookingRepositoryTest {
                 bookings.book(firstUser, "SHARED-001", date.atTime(8, 0), "invalid-email"));
         bookings.book(firstUser, "SHARED-001", date.atTime(8, 0), "");
         assertNull(bookings.findByUsername(firstUser).get(0).email());
+    }
+
+    @Test
+    public void sixthUpcomingBookingIsRejectedButAnotherUserCanStillBook() throws Exception {
+        for (int day = 0; day < 5; day++) {
+            bookings.book(firstUser, "SHARED-001", date.plusDays(day).atTime(8, 0));
+        }
+
+        SQLException error = assertThrows(SQLException.class, () ->
+                bookings.book(firstUser, "SHARED-001", date.plusDays(5).atTime(8, 0)));
+
+        assertTrue(error.getMessage().contains("maximum of 5"));
+        assertEquals(5, bookings.findByUsername(firstUser).size());
+        bookings.book(secondUser, "SHARED-002", date.plusDays(5).atTime(8, 0));
+        assertEquals(1, bookings.findByUsername(secondUser).size());
+    }
+
+    @Test
+    public void completedBookingDoesNotCountTowardsTheLimit() throws Exception {
+        bookings.book(firstUser, "SHARED-001", date.atTime(8, 0));
+        BookingRepository afterFirstBookingEnds = new BookingRepository(Clock.fixed(
+                date.atTime(9, 0).atZone(ZoneId.of("Europe/Dublin")).toInstant(),
+                ZoneId.of("Europe/Dublin")));
+
+        for (int day = 1; day <= 5; day++) {
+            afterFirstBookingEnds.book(firstUser, "SHARED-001",
+                    date.plusDays(day).atTime(8, 0));
+        }
+
+        assertEquals(6, bookings.findByUsername(firstUser).size());
+        assertThrows(SQLException.class, () -> afterFirstBookingEnds.book(
+                firstUser, "SHARED-001", date.plusDays(6).atTime(8, 0)));
+    }
+
+    @Test
+    public void simultaneousRequestsCannotPushAnAccountAboveFiveBookings() throws Exception {
+        for (int hour = 8; hour < 12; hour++) {
+            bookings.book(firstUser, "SHARED-001", date.atTime(hour, 0));
+        }
+        CountDownLatch start = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var first = executor.submit(() ->
+                    attemptLimitedBooking(start, date.atTime(12, 0)));
+            var second = executor.submit(() ->
+                    attemptLimitedBooking(start, date.atTime(13, 0)));
+            start.countDown();
+            assertEquals(1, (first.get() ? 1 : 0) + (second.get() ? 1 : 0));
+            assertEquals(5, bookings.findByUsername(firstUser).size());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private boolean attemptLimitedBooking(CountDownLatch start,
+                                         java.time.LocalDateTime slot) throws Exception {
+        start.await();
+        try {
+            bookings.book(firstUser, "SHARED-001", slot);
+            return true;
+        } catch (SQLException error) {
+            if (error.getMessage().contains("maximum of 5")) return false;
+            throw error;
+        }
     }
 
     private boolean attemptBooking(CountDownLatch start, String username,

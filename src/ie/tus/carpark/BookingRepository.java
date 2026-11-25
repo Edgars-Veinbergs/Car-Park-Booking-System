@@ -22,6 +22,7 @@ public final class BookingRepository {
     public static final int OPENING_HOUR = 8;
     public static final int CLOSING_HOUR = 18;
     public static final int DAILY_SLOTS = CLOSING_HOUR - OPENING_HOUR;
+    public static final int MAX_ACTIVE_BOOKINGS = 5;
     private static final Set<String> BAY_IDS = loadBayIds();
     private final Clock clock;
 
@@ -186,6 +187,7 @@ public final class BookingRepository {
                 if (!ParkingRepository.canUseBay(role, bayId)) {
                     throw new SQLException("Your account cannot book this parking bay.");
                 }
+                ensureBookingLimit(connection, username);
                 ensureBayOpen(connection, bayId);
                 // Recheck the clock immediately before inserting. Unique keys arbitrate
                 // concurrent reservations, even from separate running app instances.
@@ -216,6 +218,28 @@ public final class BookingRepository {
                             sql.getSQLState(), sql.getErrorCode(), sql);
                 }
                 throw error;
+            }
+        }
+    }
+
+    private void ensureBookingLimit(Connection connection, String username) throws SQLException {
+        // The caller holds the account row lock, so another booking for this
+        // account must wait until this count and insert have committed.
+        try (var statement = connection.prepareStatement("""
+                SELECT COUNT(*) FROM parking_bookings
+                WHERE username = ? AND slot_start > ?
+                """)) {
+            statement.setString(1, username);
+            // Hourly reservations count until their end time, including active ones.
+            statement.setTimestamp(2, Timestamp.valueOf(LocalDateTime.now(clock).minusHours(1)));
+            statement.setQueryTimeout(5);
+            try (var rows = statement.executeQuery()) {
+                rows.next();
+                if (rows.getInt(1) >= MAX_ACTIVE_BOOKINGS) {
+                    throw new SQLException(
+                            "You can have a maximum of 5 active or upcoming bookings. "
+                            + "Wait for a booking to finish before booking another slot.");
+                }
             }
         }
     }
