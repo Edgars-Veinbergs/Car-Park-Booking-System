@@ -15,16 +15,15 @@ public class BookingDialogTest {
     private final LocalDate date = LocalDate.of(2026, 12, 10);
 
     @Test
-    public void bookingPopupContainsDateHoursAndOptionalEmail() throws Exception {
+    public void bookingPopupContainsDateAndHoursWithoutAnEmailTextbox() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             BookingDialog dialog = new BookingDialog(null, "SHARED-001", date,
                     changedDate -> {}, request -> {});
             try {
                 assertNotNull(find(dialog.getContentPane(), JSpinner.class));
                 assertNotNull(find(dialog.getContentPane(), ParkingSlotPicker.class));
-                JTextField email = emailField(dialog);
-                assertNotNull(email);
-                assertEquals("", email.getText());
+                assertNull(find(dialog.getContentPane(), JLabel.class,
+                        label -> "Email (optional)".equals(label.getText())));
                 assertFalse(bookButton(dialog).isEnabled());
             } finally {
                 dialog.dispose();
@@ -33,7 +32,7 @@ public class BookingDialogTest {
     }
 
     @Test
-    public void chosenHourAndEmailArePassedToBookingHandler() throws Exception {
+    public void chosenHourIsPassedToBookingHandler() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             var result = new AtomicReference<BookingDialog.Request>();
             BookingDialog dialog = new BookingDialog(null, "SHARED-001", date,
@@ -42,14 +41,14 @@ public class BookingDialogTest {
                 dialog.setAvailableSlots(List.of(date.atTime(8, 0)));
                 find(find(dialog.getContentPane(), ParkingSlotPicker.class),
                         JComboBox.class).setSelectedIndex(1);
-                emailField(dialog).setText("student@example.com");
+
                 assertTrue(bookButton(dialog).isEnabled());
                 bookButton(dialog).doClick();
 
                 assertNotNull(result.get());
                 assertEquals("SHARED-001", result.get().bayId());
                 assertEquals(date.atTime(8, 0), result.get().slot());
-                assertEquals("student@example.com", result.get().email());
+
             } finally {
                 dialog.dispose();
             }
@@ -57,7 +56,7 @@ public class BookingDialogTest {
     }
 
     @Test
-    public void emailIsOptionalButInvalidEmailDisablesBooking() throws Exception {
+    public void bookingDoesNotRequireTypingAnEmail() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             BookingDialog dialog = new BookingDialog(null, "SHARED-001", date,
                     changedDate -> {}, request -> {});
@@ -66,23 +65,11 @@ public class BookingDialogTest {
                 find(find(dialog.getContentPane(), ParkingSlotPicker.class),
                         JComboBox.class).setSelectedIndex(1);
                 assertTrue(bookButton(dialog).isEnabled());
-                emailField(dialog).setText("invalid-email");
-                assertFalse(bookButton(dialog).isEnabled());
-                emailField(dialog).setText("");
-                assertTrue(bookButton(dialog).isEnabled());
             } finally {
                 dialog.dispose();
             }
         });
     }
-
-    private static JTextField emailField(BookingDialog dialog) {
-        // The spinner also contains a text field. Labels identify the email field.
-        return find(dialog.getContentPane(), JLabel.class, label ->
-                "Email (optional)".equals(label.getText())).getLabelFor() instanceof JTextField field
-                ? field : null;
-    }
-
     private static JButton bookButton(BookingDialog dialog) {
         return find(dialog.getContentPane(), JButton.class,
                 button -> "Book selected hour".equals(button.getText()));

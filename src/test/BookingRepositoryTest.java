@@ -35,8 +35,8 @@ public class BookingRepositoryTest {
         firstUser = "slot_a_" + suffix;
         secondUser = "slot_b_" + suffix;
         String hash = PasswordUtil.hashPassword("test-password-123".toCharArray());
-        UserRepository.register(firstUser, hash, "student");
-        UserRepository.register(secondUser, hash, "student");
+        UserRepository.register(firstUser, hash, "student", "student@example.com");
+        UserRepository.register(secondUser, hash, "student", "other@example.com");
     }
 
     @After
@@ -118,19 +118,25 @@ public class BookingRepositoryTest {
     }
 
     @Test
-    public void bookingSavesTheOptionalEmail() throws Exception {
-        bookings.book(firstUser, "SHARED-001", date.atTime(8, 0), "student@example.com");
+    public void bookingUsesTheEmailSavedOnTheAccount() throws Exception {
+        bookings.book(firstUser, "SHARED-001", date.atTime(8, 0));
         assertEquals("student@example.com", bookings.findByUsername(firstUser).get(0).email());
     }
 
     @Test
-    public void blankEmailIsAllowedAndMalformedEmailIsRejected() throws Exception {
-        assertThrows(IllegalArgumentException.class, () ->
-                bookings.book(firstUser, "SHARED-001", date.atTime(8, 0), "invalid-email"));
-        bookings.book(firstUser, "SHARED-001", date.atTime(8, 0), "");
-        assertNull(bookings.findByUsername(firstUser).get(0).email());
+    public void oldAccountWithoutEmailMustAddOneBeforeBooking() throws Exception {
+        try (var connection = Database.getConnection();
+             var statement = connection.prepareStatement("DELETE FROM users WHERE username = ?")) {
+            statement.setString(1, firstUser);
+            statement.executeUpdate();
+        }
+        UserRepository.register(firstUser,
+                PasswordUtil.hashPassword("test-password-123".toCharArray()), "student");
+        SQLException error = assertThrows(SQLException.class, () ->
+                bookings.book(firstUser, "SHARED-001", date.atTime(8, 0)));
+        assertTrue(error.getMessage().toLowerCase().contains("email"));
+        assertTrue(bookings.findByUsername(firstUser).isEmpty());
     }
-
     @Test
     public void sixthUpcomingBookingIsRejectedButAnotherUserCanStillBook() throws Exception {
         for (int day = 0; day < 5; day++) {

@@ -29,6 +29,8 @@ public class Account extends JFrame implements ActionListener{
 	private JLabel registerUsername;
 	private JLabel registerPassword;
 	private JLabel registerConfirmPassword;
+    private final JLabel registerEmail = new JLabel("Email");
+    private final JTextField registerEmailField = new JTextField();
 	private final JLabel registerRole = new JLabel("Register as");
 	private final JComboBox<String> registerRoleField =
 			new JComboBox<>(new String[] { "Select a role", "Student", "Staff" });
@@ -175,13 +177,18 @@ public class Account extends JFrame implements ActionListener{
 				return;
 			}
 			
-			String hash = PasswordUtil.hashPassword(passwordText);
-			UserRepository.register(usernameText, hash, role);
+			String email = UserRepository.normalizeRegistrationEmail(registerEmailField.getText());
+            String hash = PasswordUtil.hashPassword(passwordText);
+			UserRepository.register(usernameText, hash, role, email);
+            registerEmailField.setText("");
 			JOptionPane.showMessageDialog(null, "Account registered..");
 			loginPasswordField.setText("");
 			loginUsernameField.setText("");
 			registerPasswordConfirmField.setText("");
-		} catch (java.sql.SQLIntegrityConstraintViolationException ex) {
+		} catch (IllegalArgumentException ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage());
+            return;
+        } catch (java.sql.SQLIntegrityConstraintViolationException ex) {
 			JOptionPane.showMessageDialog(null, "Username Taken..");
 			return;
 		} catch (Exception ex) {
@@ -205,7 +212,9 @@ public class Account extends JFrame implements ActionListener{
 	public void setLoginScreen() {
 		title.setText("Login");
 		setSize(400, 175);
-		centerPanel.remove(registerRole);
+		centerPanel.remove(registerEmail);
+        centerPanel.remove(registerEmailField);
+        centerPanel.remove(registerRole);
 		centerPanel.remove(registerRoleField);
 		buttonPanel.remove(registerButton);
 		centerPanel.remove(registerConfirmPassword); centerPanel.remove(registerPasswordConfirmField);
@@ -225,7 +234,7 @@ public class Account extends JFrame implements ActionListener{
 	
 	public void setRegisterScreen() {
 		title.setText("Register");
-		setSize(400, 235);
+		setSize(400, 285);
 		registerRoleField.setSelectedIndex(0);
 		buttonPanel.remove(loginButton);
 		buttonPanel.remove(createAccountButton);
@@ -233,7 +242,10 @@ public class Account extends JFrame implements ActionListener{
 		centerPanel.add(loginUsername); centerPanel.add(loginUsernameField);
 		centerPanel.add(loginPassword); centerPanel.add(loginPasswordField);
 		centerPanel.add(registerConfirmPassword); centerPanel.add(registerPasswordConfirmField);
-		centerPanel.add(registerRole);
+		registerEmail.setLabelFor(registerEmailField);
+        centerPanel.add(registerEmail);
+        centerPanel.add(registerEmailField);
+        centerPanel.add(registerRole);
 		centerPanel.add(registerRoleField);
 		buttonPanel.add(registerButton);
 		

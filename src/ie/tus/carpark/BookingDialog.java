@@ -7,7 +7,7 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import javax.swing.border.Border;
+
 import javax.swing.plaf.basic.BasicButtonUI;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -16,21 +16,21 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import javax.swing.*;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
+
+
 
 public final class BookingDialog extends JDialog {
-    public record Request(String bayId, LocalDateTime slot, String email) {}
+    public record Request(String bayId, LocalDateTime slot) {}
 
     private static final Color NAVY = new Color(22, 43, 65);
     private static final Color MUTED = new Color(91, 108, 126);
     private static final Color OUTLINE = new Color(212, 221, 231);
-    private static final Color ERROR = new Color(172, 42, 52);
+
     private static final Font BODY_FONT = new Font("Segoe UI", Font.PLAIN, 14);
-    private final JLabel emailHint = new JLabel("Add a contact email to this reservation.");
+
     private final String bayId;
     private final JSpinner date = new JSpinner(new SpinnerDateModel());
-    private final JTextField email = new JTextField(25);
+
     private final JButton book = new JButton("Book selected hour");
     private final JButton cancel = new JButton("Cancel");
     private final JLabel status = new JLabel("Choose an available hour.");
@@ -98,31 +98,16 @@ public final class BookingDialog extends JDialog {
         hours.add(hourLabel, BorderLayout.NORTH);
         hours.add(hourChoices, BorderLayout.CENTER);
 
-        JLabel emailLabel = fieldLabel("Email (optional)", email);
-        email.setFont(BODY_FONT);
-        email.setForeground(NAVY);
-        email.setCaretColor(NAVY);
-        email.setBackground(Color.WHITE);
-        email.setBorder(inputBorder(OUTLINE));
-        emailHint.setFont(BODY_FONT.deriveFont(12f));
-        emailHint.setForeground(MUTED);
-        JPanel emailField = new JPanel(new BorderLayout(0, 8));
-        emailField.setOpaque(false);
-        emailField.add(emailLabel, BorderLayout.NORTH);
-        emailField.add(email, BorderLayout.CENTER);
-        emailField.add(emailHint, BorderLayout.SOUTH);
-
         JPanel fields = new JPanel();
         fields.setLayout(new BoxLayout(fields, BoxLayout.Y_AXIS));
         fields.setOpaque(false);
         dateField.setAlignmentX(Component.LEFT_ALIGNMENT);
         hours.setAlignmentX(Component.LEFT_ALIGNMENT);
-        emailField.setAlignmentX(Component.LEFT_ALIGNMENT);
+
         fields.add(dateField);
         fields.add(Box.createVerticalStrut(20));
         fields.add(hours);
-        fields.add(Box.createVerticalStrut(20));
-        fields.add(emailField);
+
 
         JPanel card = new JPanel(new BorderLayout(0, 18));
         card.setBackground(Color.WHITE);
@@ -158,16 +143,10 @@ public final class BookingDialog extends JDialog {
         book.setEnabled(false);
         book.addActionListener(event -> {
             if (book.isEnabled()) {
-                onBook.accept(new Request(this.bayId, selectedSlot,
-                        BookingRepository.normalizeEmail(email.getText())));
+                onBook.accept(new Request(this.bayId, selectedSlot));
             }
         });
         cancel.addActionListener(event -> dispose());
-        email.getDocument().addDocumentListener(new DocumentListener() {
-            @Override public void insertUpdate(DocumentEvent event) { updateBookButton(); }
-            @Override public void removeUpdate(DocumentEvent event) { updateBookButton(); }
-            @Override public void changedUpdate(DocumentEvent event) { updateBookButton(); }
-        });
         date.addChangeListener(event -> {
             setAvailableSlots(List.of());
             status.setText("Checking available hours...");
@@ -185,12 +164,6 @@ public final class BookingDialog extends JDialog {
         label.setFont(BODY_FONT.deriveFont(Font.BOLD, 13f));
         label.setForeground(NAVY);
         return label;
-    }
-
-    private static Border inputBorder(Color color) {
-        return BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(color),
-                BorderFactory.createEmptyBorder(10, 12, 10, 12));
     }
 
     private static void styleButton(JButton button, boolean primary) {
@@ -221,7 +194,7 @@ public final class BookingDialog extends JDialog {
     void setBookingInProgress(boolean busy) {
         booking = busy;
         date.setEnabled(!busy);
-        email.setEnabled(!busy);
+
         cancel.setEnabled(!busy);
         setDefaultCloseOperation(busy ? DO_NOTHING_ON_CLOSE : DISPOSE_ON_CLOSE);
         status.setText(busy ? "Saving your booking..." : "Choose an available hour.");
@@ -241,20 +214,8 @@ public final class BookingDialog extends JDialog {
     }
 
     private void updateBookButton() {
-        boolean validEmail;
-        try {
-            BookingRepository.normalizeEmail(email.getText());
-            validEmail = true;
-        } catch (IllegalArgumentException invalid) {
-            validEmail = false;
-        }
-        book.setEnabled(!booking && selectedSlot != null && validEmail);
+        book.setEnabled(!booking && selectedSlot != null);
         book.setBackground(book.isEnabled() ? NAVY : new Color(221, 228, 236));
         book.setForeground(book.isEnabled() ? Color.WHITE : MUTED);
-        email.setBorder(inputBorder(validEmail ? OUTLINE : ERROR));
-        emailHint.setForeground(validEmail ? MUTED : ERROR);
-        emailHint.setText(validEmail ? "Add a contact email to this reservation."
-                : "Enter a valid email address, or leave this field blank.");
-        email.setToolTipText(validEmail ? null : "Enter an email such as student@example.com");
     }
 }

@@ -40,7 +40,8 @@ public class CarParkUI extends JFrame {
 
     private SwingWorker<BayHours, Void> bayCheck;
     private SwingWorker<Map<String, Integer>, Void> dayCheck;
-    private SwingWorker<Void, Void> bookingTask;
+    private final BookingConfirmationEmail confirmationEmail = new BookingConfirmationEmail();
+    private SwingWorker<BookingOutcome, Void> bookingTask;
 
     public CarParkUI() {
         this(Clock.system(BookingRepository.CAMPUS_ZONE));
@@ -412,9 +413,17 @@ public class CarParkUI extends JFrame {
         refreshButton.setEnabled(false);
         status.setText("Booking " + request.bayId() + "...");
         bookingTask = new SwingWorker<>() {
-            @Override protected Void doInBackground() throws Exception {
-                bookings.book(account, request.bayId(), request.slot(), request.email());
-                return null;
+            @Override protected BookingOutcome doInBackground() throws Exception {
+                BookingRepository.Booking saved = bookings.book(
+                        account, request.bayId(), request.slot());
+                // The reservation is committed before Gmail is contacted.
+                try {
+                    confirmationEmail.send(saved);
+                    return new BookingOutcome(saved, null);
+                } catch (Exception deliveryError) {
+                    return new BookingOutcome(saved, Objects.toString(deliveryError.getMessage(),
+                            "Check the Gmail SMTP configuration."));
+                }
             }
 
             @Override protected void done() {
@@ -423,7 +432,7 @@ public class CarParkUI extends JFrame {
                 findParking.setEnabled(true);
                 refreshButton.setEnabled(true);
                 try {
-                    get();
+                    BookingOutcome outcome = get();
                     dialog.dispose();
                     setBookingDate(request.slot().toLocalDate());
                     advanceBookingDate();
@@ -433,9 +442,18 @@ public class CarParkUI extends JFrame {
                     String message = "Booked " + request.bayId() + " on " + request.slot().toLocalDate()
                             + " from " + request.slot().toLocalTime() + " to "
                             + request.slot().plusHours(1).toLocalTime() + ".";
-                    status.setText(message);
+                    if (outcome.emailError() == null) {
+                        message += "\nConfirmation email sent to " + outcome.booking().email() + ".";
+                    } else {
+                        message += "\nYour booking is saved, but the confirmation email could not be sent."
+                                + "\n" + outcome.emailError();
+                    }
+                    status.setText(outcome.emailError() == null
+                            ? "Booking saved. Confirmation email sent."
+                            : "Booking saved. Confirmation email failed.");
                     JOptionPane.showMessageDialog(CarParkUI.this, message,
-                            "Booking confirmed", JOptionPane.INFORMATION_MESSAGE);
+                            "Booking confirmed", outcome.emailError() == null
+                                    ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
                 } catch (InterruptedException error) {
                     Thread.currentThread().interrupt();
                     dialog.setBookingInProgress(false);
@@ -479,6 +497,8 @@ public class CarParkUI extends JFrame {
         // A submitted reservation finishes its transaction even if its window closes.
         super.dispose();
     }
+
+    private record BookingOutcome(BookingRepository.Booking booking, String emailError) {}
 
     private record BayHours(ParkingRepository.Access access, List<LocalDateTime> hours) {}
 

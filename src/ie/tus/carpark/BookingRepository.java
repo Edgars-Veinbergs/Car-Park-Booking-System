@@ -147,23 +147,7 @@ public final class BookingRepository {
         }
         return slots;
     }
-    static String normalizeEmail(String email) {
-        if (email == null || email.isBlank()) return null;
-        String normalized = email.trim();
-        if (normalized.length() > 254 || normalized.chars().anyMatch(Character::isWhitespace)
-                || !normalized.matches("[^@]+@[^@]+[.][^@]+")) {
-            throw new IllegalArgumentException("Enter a valid email address or leave it blank.");
-        }
-        return normalized;
-    }
-
-    public void book(String username, String bayId, LocalDateTime slot) throws SQLException {
-        book(username, bayId, slot, null);
-    }
-
-    public void book(String username, String bayId, LocalDateTime slot, String email)
-            throws SQLException {
-        String contactEmail = normalizeEmail(email);
+    public Booking book(String username, String bayId, LocalDateTime slot) throws SQLException {
         validateBay(bayId);
         Objects.requireNonNull(slot, "slot");
         ParkingSchedule.validateSlot(slot.toLocalDate().atTime(OPENING_HOUR, 0),
@@ -175,13 +159,22 @@ public final class BookingRepository {
             try {
                 // Lock this account while checking eligibility and making its reservation.
                 String role;
+                String contactEmail;
                 try (var statement = connection.prepareStatement(
-                        "SELECT role FROM users WHERE username = ? FOR UPDATE")) {
+                        "SELECT role, email FROM users WHERE username = ? FOR UPDATE")) {
                     statement.setString(1, username);
                     statement.setQueryTimeout(5);
                     try (var rows = statement.executeQuery()) {
                         if (!rows.next()) throw new SQLException("Please log in again.");
                         role = rows.getString("role");
+                        try {
+                            contactEmail = UserRepository.normalizeRegistrationEmail(
+                                    rows.getString("email"));
+                        } catch (IllegalArgumentException missingEmail) {
+                            throw new SQLException(
+                                    "Add a valid email address to your account before booking.",
+                                    missingEmail);
+                        }
                     }
                 }
                 if (!ParkingRepository.canUseBay(role, bayId)) {
@@ -206,6 +199,7 @@ public final class BookingRepository {
                     statement.executeUpdate();
                 }
                 connection.commit();
+                return new Booking(bayId, slot, contactEmail);
             } catch (SQLException | RuntimeException error) {
                 try {
                     connection.rollback();
@@ -220,6 +214,15 @@ public final class BookingRepository {
                 throw error;
             }
         }
+    }
+
+    /**
+     * Confirmation recipients always come from the registered account.
+     */
+    @Deprecated
+    public Booking book(String username, String bayId, LocalDateTime slot, String ignoredEmail)
+            throws SQLException {
+        return book(username, bayId, slot);
     }
 
     private void ensureBookingLimit(Connection connection, String username) throws SQLException {

@@ -38,23 +38,41 @@ public class UserRepository {
 	    return false;
 	}
 	
-    public static void register(
-            String username, String passwordHash, String role)
+    public static void register(String username, String passwordHash, String role)
             throws SQLException {
+        insertUser(username, passwordHash, role, null);
+    }
 
-        String sql =
-            "INSERT INTO users " +
-            "(username, password_hash, role) VALUES (?, ?, ?)";
+    public static void register(
+            String username, String passwordHash, String role, String email)
+            throws SQLException {
+        insertUser(username, passwordHash, role, normalizeRegistrationEmail(email));
+    }
 
-        try (Connection conn =
-                Database.getConnection();
-             PreparedStatement stmt =
-                conn.prepareStatement(sql)) {
+    static String normalizeRegistrationEmail(String email) {
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("Enter your email address.");
+        }
+        String normalized = email.trim();
+        if (normalized.length() > 254 || normalized.chars().anyMatch(Character::isWhitespace)
+                || !normalized.matches("[^@]+@[^@]+[.][^@]+")) {
+            throw new IllegalArgumentException("Enter a valid email address.");
+        }
+        return normalized;
+    }
 
-            stmt.setString(1, username);
-            stmt.setString(2, passwordHash);
-            stmt.setString(3, role);
-            stmt.executeUpdate();
+    private static void insertUser(
+            String username, String passwordHash, String role, String email)
+            throws SQLException {
+        String sql = "INSERT INTO users (username, password_hash, role, email) VALUES (?, ?, ?, ?)";
+
+        try (Connection connection = Database.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, username);
+            statement.setString(2, passwordHash);
+            statement.setString(3, role);
+            statement.setString(4, email);
+            statement.executeUpdate();
         }
     }
 }
