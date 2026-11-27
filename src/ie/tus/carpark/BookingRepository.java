@@ -147,7 +147,21 @@ public final class BookingRepository {
         }
         return slots;
     }
+    public static List<String> mappedBayIds() {
+        return BAY_IDS.stream().sorted().toList();
+    }
+
     public Booking book(String username, String bayId, LocalDateTime slot) throws SQLException {
+        return bookInternal(username, bayId, slot, null);
+    }
+
+    Booking bookAsAdmin(String administrator, String targetUser,
+                        String bayId, LocalDateTime slot) throws SQLException {
+        return bookInternal(targetUser, bayId, slot, Objects.requireNonNull(administrator));
+    }
+
+    private Booking bookInternal(String username, String bayId, LocalDateTime slot,
+                                 String administrator) throws SQLException {
         validateBay(bayId);
         Objects.requireNonNull(slot, "slot");
         ParkingSchedule.validateSlot(slot.toLocalDate().atTime(OPENING_HOUR, 0),
@@ -157,6 +171,7 @@ public final class BookingRepository {
         try (var connection = Database.getConnection()) {
             connection.setAutoCommit(false);
             try {
+                if (administrator != null) AdminBookingRepository.requireAdmin(connection, administrator);
                 // Lock this account while checking eligibility and making its reservation.
                 String role;
                 String contactEmail;
@@ -226,11 +241,22 @@ public final class BookingRepository {
     }
 
     public Booking cancel(String username, String bayId, LocalDateTime slot) throws SQLException {
+        return cancelInternal(username, bayId, slot, null);
+    }
+
+    Booking cancelAsAdmin(String administrator, String owner,
+                          String bayId, LocalDateTime slot) throws SQLException {
+        return cancelInternal(owner, bayId, slot, Objects.requireNonNull(administrator));
+    }
+
+    private Booking cancelInternal(String username, String bayId, LocalDateTime slot,
+                                   String administrator) throws SQLException {
         validateBay(bayId);
         Objects.requireNonNull(slot, "slot");
         try (var connection = Database.getConnection()) {
             connection.setAutoCommit(false);
             try {
+                if (administrator != null) AdminBookingRepository.requireAdmin(connection, administrator);
                 String email;
                 // Use the same lock order as booking so the allowance is updated safely.
                 try (var statement = connection.prepareStatement(

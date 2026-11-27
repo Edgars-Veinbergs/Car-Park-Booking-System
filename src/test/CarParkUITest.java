@@ -123,6 +123,15 @@ public class CarParkUITest {
         });
     }
 
+    @Test
+    public void adminBookingsTabIsHiddenBeforeLogin() throws Exception {
+        withUI(ui -> {
+            JTabbedPane tabs = findComponent(ui.getContentPane(), JTabbedPane.class, pane -> true);
+            assertNotNull(tabs);
+            assertEquals(-1, tabs.indexOfTab("Admin bookings"));
+        });
+    }
+
     private static LocalDate bookingDate(CarParkUI ui) {
         JSpinner spinner = findComponent(ui.getContentPane(), JSpinner.class,
                 value -> value.getModel() instanceof SpinnerDateModel);

@@ -25,6 +25,9 @@ import javax.swing.*;
 
 public class CarParkUI extends JFrame {
     private final ParkingMapPanel mapPanel;
+    private final JTabbedPane tabs = new JTabbedPane();
+    private AdminBookingsPanel adminPanel;
+    private SwingWorker<Boolean, Void> adminAccessCheck;
     private final JLabel status = new JLabel("Log in to select a bay.");
     private final JButton findParking = new JButton("Find parking");
 
@@ -74,11 +77,12 @@ public class CarParkUI extends JFrame {
         parking.add(createBuildingFilter(), BorderLayout.NORTH);
         parking.add(mapPanel, BorderLayout.CENTER);
         parking.add(createBookingControls(), BorderLayout.SOUTH);
-        JTabbedPane tabs = new JTabbedPane();
+
         tabs.addTab("Find parking", parking);
         tabs.addTab("My bookings", createMyBookingsTab());
         tabs.addChangeListener(event -> {
             if (tabs.getSelectedIndex() == 1) refreshMyBookings();
+            if (adminPanel != null && tabs.getSelectedComponent() == adminPanel) adminPanel.refresh();
         });
         add(tabs, BorderLayout.CENTER);
         dateTimer.start();
@@ -437,6 +441,7 @@ public class CarParkUI extends JFrame {
 
     private void onLoginSuccess(String authenticatedUsername) {
         username = authenticatedUsername;
+        loadAdminAccess();
         refreshBookings.setEnabled(true);
         advanceBookingDate();
         refreshMyBookings();
@@ -444,6 +449,41 @@ public class CarParkUI extends JFrame {
         refreshButton.setEnabled(true);
         refreshOccupancy();
         status.setText("Choose a bay to open its booking form.");
+    }
+
+    private void loadAdminAccess() {
+        if (adminAccessCheck != null) adminAccessCheck.cancel(true);
+        String account = username;
+        adminAccessCheck = new SwingWorker<>() {
+            @Override protected Boolean doInBackground() throws Exception {
+                return new AdminBookingRepository(clock).isAdmin(account);
+            }
+
+            @Override protected void done() {
+                if (adminAccessCheck != this) return;
+                adminAccessCheck = null;
+                try {
+                    if (get()) {
+                        if (adminPanel != null) {
+                            adminPanel.close();
+                            tabs.remove(adminPanel);
+                        }
+                        adminPanel = new AdminBookingsPanel(CarParkUI.this, account, clock, () -> {
+                            refreshOccupancy();
+                            refreshMyBookings();
+                        });
+                        tabs.addTab("Admin bookings", adminPanel);
+                        tabs.setSelectedComponent(adminPanel);
+                    }
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException error) {
+                    status.setText("Could not check administrator access.");
+                    error.getCause().printStackTrace();
+                }
+            }
+        };
+        adminAccessCheck.execute();
     }
 
     private void refreshAvailability() {
@@ -655,6 +695,11 @@ public class CarParkUI extends JFrame {
 
     @Override public void dispose() {
         dateTimer.stop();
+        if (adminAccessCheck != null) {
+            adminAccessCheck.cancel(true);
+            adminAccessCheck = null;
+        }
+        if (adminPanel != null) adminPanel.close();
         if (hoursCheck != null) {
             hoursCheck.cancel(true);
             hoursCheck = null;
