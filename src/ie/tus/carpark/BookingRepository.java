@@ -225,6 +225,49 @@ public final class BookingRepository {
         return book(username, bayId, slot);
     }
 
+    public Booking cancel(String username, String bayId, LocalDateTime slot) throws SQLException {
+        validateBay(bayId);
+        Objects.requireNonNull(slot, "slot");
+        try (var connection = Database.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                String email;
+                // Use the same lock order as booking so the allowance is updated safely.
+                try (var statement = connection.prepareStatement(
+                        "SELECT email FROM users WHERE username = ? FOR UPDATE")) {
+                    statement.setString(1, username);
+                    statement.setQueryTimeout(5);
+                    try (var rows = statement.executeQuery()) {
+                        if (!rows.next()) throw new SQLException("Please log in again.");
+                        email = rows.getString("email");
+                    }
+                }
+                try (var statement = connection.prepareStatement("""
+                        DELETE FROM parking_bookings
+                        WHERE username = ? AND bay_id = ? AND slot_start = ?
+                        """)) {
+                    statement.setString(1, username);
+                    statement.setString(2, bayId);
+                    statement.setTimestamp(3, Timestamp.valueOf(slot));
+                    statement.setQueryTimeout(5);
+                    if (statement.executeUpdate() != 1) {
+                        throw new SQLException(
+                                "This booking is no longer available to cancel. Refresh your bookings.");
+                    }
+                }
+                connection.commit();
+                return new Booking(bayId, slot, email);
+            } catch (SQLException | RuntimeException error) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackError) {
+                    error.addSuppressed(rollbackError);
+                }
+                throw error;
+            }
+        }
+    }
+
     private void ensureBookingLimit(Connection connection, String username) throws SQLException {
         // The caller holds the account row lock, so another booking for this
         // account must wait until this count and insert have committed.

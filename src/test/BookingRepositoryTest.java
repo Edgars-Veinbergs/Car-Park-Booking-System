@@ -189,6 +189,48 @@ public class BookingRepositoryTest {
         }
     }
 
+    @Test
+    public void cancellationReleasesTheBayAndOneBookingAllowance() throws Exception {
+        for (int hour = 8; hour < 13; hour++) {
+            bookings.book(firstUser, "SHARED-001", date.atTime(hour, 0));
+        }
+
+        var cancelled = bookings.cancel(firstUser, "SHARED-001", date.atTime(8, 0));
+
+        assertEquals("SHARED-001", cancelled.bayId());
+        assertEquals(date.atTime(8, 0), cancelled.start());
+        assertEquals("student@example.com", cancelled.email());
+        assertEquals(4, bookings.findByUsername(firstUser).size());
+        assertTrue(bookings.availableSlots(secondUser, "SHARED-001", date)
+                .contains(date.atTime(8, 0)));
+        bookings.book(secondUser, "SHARED-001", date.atTime(8, 0));
+        bookings.book(firstUser, "SHARED-002", date.atTime(13, 0));
+        assertEquals(5, bookings.findByUsername(firstUser).size());
+    }
+
+    @Test
+    public void userCannotCancelAnotherAccountsBooking() throws Exception {
+        var start = date.atTime(8, 0);
+        bookings.book(firstUser, "SHARED-001", start);
+
+        assertThrows(SQLException.class, () ->
+                bookings.cancel(secondUser, "SHARED-001", start));
+
+        assertEquals(1, bookings.findByUsername(firstUser).size());
+        assertFalse(bookings.availableSlots(secondUser, "SHARED-001", date).contains(start));
+    }
+
+    @Test
+    public void cancellingTheSameBookingTwiceIsRejected() throws Exception {
+        var start = date.atTime(8, 0);
+        bookings.book(firstUser, "SHARED-001", start);
+        bookings.cancel(firstUser, "SHARED-001", start);
+
+        assertThrows(SQLException.class, () ->
+                bookings.cancel(firstUser, "SHARED-001", start));
+        assertTrue(bookings.findByUsername(firstUser).isEmpty());
+    }
+
     private boolean attemptLimitedBooking(CountDownLatch start,
                                          java.time.LocalDateTime slot) throws Exception {
         start.await();

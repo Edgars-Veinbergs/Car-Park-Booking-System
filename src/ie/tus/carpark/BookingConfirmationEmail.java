@@ -28,10 +28,24 @@ public final class BookingConfirmationEmail {
     }
 
     public void send(BookingRepository.Booking booking) throws Exception {
+        sendBookingMessage(booking, "Parking booking confirmation",
+                "Your parking booking is confirmed.",
+                "You can view this reservation in the My bookings tab.");
+    }
+
+    public void sendCancellation(BookingRepository.Booking booking) throws Exception {
+        sendBookingMessage(booking, "Parking booking cancellation",
+                "Your parking booking has been cancelled.",
+                "This bay and hourly slot have been released.");
+    }
+
+    private void sendBookingMessage(BookingRepository.Booking booking,
+                                   String subject, String introduction, String nextSteps)
+            throws Exception {
         String recipient = UserRepository.normalizeRegistrationEmail(booking.email());
         DateTimeFormatter time = DateTimeFormatter.ofPattern("HH:mm");
         String body = """
-                Your parking booking is confirmed.
+                %s
 
                 Campus: TUS Athlone
                 Parking bay: %s
@@ -40,15 +54,13 @@ public final class BookingConfirmationEmail {
                 End: %s
 
                 Times are shown in Europe/Dublin.
-                You can view this reservation in the My bookings tab.
+                %s
 
                 TUS Athlone Car Park Booking System
-                """.formatted(booking.bayId(), booking.start().toLocalDate(),
-                        time.format(booking.start()), time.format(booking.end()));
-        sender.send(new Message(recipient,
-                "Parking booking confirmation - " + booking.bayId(), body));
+                """.formatted(introduction, booking.bayId(), booking.start().toLocalDate(),
+                        time.format(booking.start()), time.format(booking.end()), nextSteps);
+        sender.send(new Message(recipient, subject + " - " + booking.bayId(), body));
     }
-
     private static void sendWithGmail(Message message) throws Exception {
         String username = System.getenv("GMAIL_SMTP_USERNAME");
         String password = System.getenv("GMAIL_SMTP_APP_PASSWORD");

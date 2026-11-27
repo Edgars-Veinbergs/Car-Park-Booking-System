@@ -108,6 +108,21 @@ public class CarParkUITest {
                 assertEquals(LocalDate.of(2026, 12, 1), bookingDate(ui)));
     }
 
+    @Test
+    public void cancelSelectedBookingRequiresASelectionAndLogin() throws Exception {
+        withUI(ui -> {
+            JTabbedPane tabs = findComponent(ui.getContentPane(), JTabbedPane.class, pane -> true);
+            assertNotNull(tabs);
+            tabs.setSelectedIndex(tabs.indexOfTab("My bookings"));
+
+            JButton cancel = findComponent(ui.getContentPane(), JButton.class,
+                    button -> "Cancel selected booking".equals(button.getText()));
+            assertNotNull("My bookings needs a cancellation action", cancel);
+            assertTrue(cancel.isShowing());
+            assertFalse(cancel.isEnabled());
+        });
+    }
+
     private static LocalDate bookingDate(CarParkUI ui) {
         JSpinner spinner = findComponent(ui.getContentPane(), JSpinner.class,
                 value -> value.getModel() instanceof SpinnerDateModel);

@@ -2,6 +2,15 @@ package ie.tus.carpark;
 
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.time.format.DateTimeFormatter;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.TableCellRenderer;
+import javax.swing.plaf.basic.BasicButtonUI;
 import java.time.LocalDate;
 import java.time.Clock;
 import java.time.LocalTime;
@@ -32,6 +41,9 @@ public class CarParkUI extends JFrame {
             return false;
         }
     };
+    private final JTable bookingsTable = new JTable(bookingsModel);
+    private final JButton cancelBooking = new JButton("Cancel selected booking");
+    private SwingWorker<BookingOutcome, Void> cancellationTask;
     private SwingWorker<List<BookingRepository.Booking>, Void> bookingsCheck;
     private BookingDialog bookingDialog;
     private SwingWorker<List<LocalDateTime>, Void> hoursCheck;
@@ -94,25 +106,122 @@ public class CarParkUI extends JFrame {
     }
 
     private JPanel createMyBookingsTab() {
-        JTable table = new JTable(bookingsModel);
+        Color navy = new Color(22, 43, 65);
+        Color muted = new Color(91, 108, 126);
+        Color outline = new Color(212, 221, 231);
+        Font bodyFont = new Font("Segoe UI", Font.PLAIN, 14);
+        JTable table = bookingsTable;
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        table.getSelectionModel().addListSelectionListener(event -> updateCancelButton());
         table.setAutoCreateRowSorter(true);
         table.setFillsViewportHeight(true);
+        table.setFont(bodyFont);
+        table.setRowHeight(46);
+        table.setShowGrid(false);
+        table.setIntercellSpacing(new Dimension(0, 0));
+        table.setBackground(Color.WHITE);
+        table.setSelectionBackground(new Color(226, 236, 248));
+        table.setSelectionForeground(navy);
+        table.setPreferredScrollableViewportSize(new Dimension(740, 280));
+        table.setDefaultRenderer(Object.class, new DefaultTableCellRenderer() {
+            @Override public Component getTableCellRendererComponent(
+                    JTable source, Object value, boolean selected, boolean focused,
+                    int row, int column) {
+                super.getTableCellRendererComponent(source, value, selected, focused, row, column);
+                setBorder(BorderFactory.createEmptyBorder(0, 14, 0, 14));
+                setForeground(navy);
+                setBackground(selected ? source.getSelectionBackground()
+                        : row % 2 == 0 ? Color.WHITE : new Color(247, 249, 252));
+                if (value instanceof LocalDate day) {
+                    setText(day.format(DateTimeFormatter.ofPattern("dd MMM yyyy", java.util.Locale.ENGLISH)));
+                } else if (value instanceof LocalTime time) {
+                    setText(time.format(DateTimeFormatter.ofPattern("HH:mm")));
+                } else if (value == null) {
+                    setText("");
+                }
+                return this;
+            }
+        });
+        int[] widths = {150, 150, 90, 90, 260};
+        for (int column = 0; column < widths.length; column++) {
+            table.getColumnModel().getColumn(column).setPreferredWidth(widths[column]);
+        }
+        table.getTableHeader().setPreferredSize(new Dimension(740, 42));
+        table.getTableHeader().setReorderingAllowed(false);
+        TableCellRenderer originalHeader = table.getTableHeader().getDefaultRenderer();
+        table.getTableHeader().setDefaultRenderer((source, value, selected, focused, row, column) -> {
+            Component rendered = originalHeader.getTableCellRendererComponent(
+                    source, value, selected, focused, row, column);
+            rendered.setFont(bodyFont.deriveFont(Font.BOLD, 12f));
+            rendered.setForeground(navy);
+            rendered.setBackground(new Color(239, 244, 250));
+            if (rendered instanceof JLabel label) {
+                label.setOpaque(true);
+                label.setHorizontalAlignment(SwingConstants.LEADING);
+                label.setBorder(BorderFactory.createCompoundBorder(
+                        BorderFactory.createMatteBorder(0, 0, 1, 0, outline),
+                        BorderFactory.createEmptyBorder(0, 14, 0, 14)));
+            }
+            return rendered;
+        });
+
+        cancelBooking.setEnabled(false);
+        cancelBooking.addActionListener(event -> cancelSelectedBooking());
+        styleBookingsButton(cancelBooking, true);
         refreshBookings.setEnabled(false);
         refreshBookings.addActionListener(event -> refreshMyBookings());
-        JPanel header = new JPanel(new BorderLayout(12, 0));
-        header.add(bookingsStatus, BorderLayout.CENTER);
-        header.add(refreshBookings, BorderLayout.EAST);
-        JPanel panel = new JPanel(new BorderLayout(0, 8));
-        panel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        styleBookingsButton(refreshBookings, false);
+
+        JLabel title = new JLabel("My bookings");
+        title.setFont(bodyFont.deriveFont(Font.BOLD, 25f));
+        title.setForeground(navy);
+        bookingsStatus.setFont(bodyFont);
+        bookingsStatus.setForeground(muted);
+        JPanel headingText = new JPanel(new BorderLayout(0, 8));
+        headingText.setOpaque(false);
+        headingText.add(title, BorderLayout.NORTH);
+        headingText.add(bookingsStatus, BorderLayout.SOUTH);
+        JPanel header = new JPanel(new BorderLayout(18, 0));
+        header.setOpaque(false);
+        header.add(headingText, BorderLayout.CENTER);
+        JPanel refreshAction = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 4));
+        refreshAction.setOpaque(false);
+        refreshAction.add(refreshBookings);
+        header.add(refreshAction, BorderLayout.EAST);
+
+        JScrollPane scroll = new JScrollPane(table);
+        scroll.setBorder(BorderFactory.createLineBorder(outline));
+        scroll.getViewport().setBackground(Color.WHITE);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
+        actions.setOpaque(false);
+        actions.add(cancelBooking);
+        JPanel panel = new JPanel(new BorderLayout(0, 22));
+        panel.setBackground(new Color(245, 248, 251));
+        panel.setBorder(BorderFactory.createEmptyBorder(26, 26, 24, 26));
         panel.add(header, BorderLayout.NORTH);
-        panel.add(new JScrollPane(table), BorderLayout.CENTER);
+        panel.add(scroll, BorderLayout.CENTER);
+        panel.add(actions, BorderLayout.SOUTH);
+        updateCancelButton();
         return panel;
     }
 
+    private static void styleBookingsButton(JButton button, boolean cancellation) {
+        button.setUI(new BasicButtonUI());
+        button.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        button.setBackground(Color.WHITE);
+        button.setForeground(cancellation ? new Color(160, 44, 58) : new Color(22, 43, 65));
+        button.setOpaque(true);
+        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        button.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(cancellation
+                        ? new Color(224, 181, 187) : new Color(212, 221, 231)),
+                BorderFactory.createEmptyBorder(12, 18, 12, 18)));
+    }
     private void refreshMyBookings() {
-        if (username == null) return;
+        if (username == null || cancellationTask != null) return;
         if (bookingsCheck != null) bookingsCheck.cancel(true);
         String account = username;
+        cancelBooking.setEnabled(false);
         bookingsStatus.setText("Loading your bookings...");
         bookingsCheck = new SwingWorker<>() {
             @Override protected List<BookingRepository.Booking> doInBackground() throws Exception {
@@ -132,6 +241,7 @@ public class CarParkUI extends JFrame {
                     }
                     bookingsStatus.setText(rows.isEmpty()
                             ? "You have no bookings." : rows.size() + " booking(s)");
+                    updateCancelButton();
                 } catch (InterruptedException error) {
                     Thread.currentThread().interrupt();
                 } catch (ExecutionException error) {
@@ -141,6 +251,74 @@ public class CarParkUI extends JFrame {
             }
         };
         bookingsCheck.execute();
+    }
+
+    private void updateCancelButton() {
+        cancelBooking.setEnabled(username != null && bookingsTable.getSelectedRow() >= 0
+                && bookingsCheck == null && cancellationTask == null);
+        cancelBooking.setBackground(cancelBooking.isEnabled()
+                ? new Color(255, 247, 248) : new Color(236, 240, 245));
+    }
+
+    private void cancelSelectedBooking() {
+        if (!cancelBooking.isEnabled()) return;
+        int row = bookingsTable.convertRowIndexToModel(bookingsTable.getSelectedRow());
+        String bayId = (String) bookingsModel.getValueAt(row, 0);
+        LocalDate day = (LocalDate) bookingsModel.getValueAt(row, 1);
+        LocalTime start = (LocalTime) bookingsModel.getValueAt(row, 2);
+        int answer = JOptionPane.showConfirmDialog(this,
+                "Cancel " + bayId + " on " + day + " at " + start + "?",
+                "Cancel booking", JOptionPane.YES_NO_OPTION);
+        if (answer != JOptionPane.YES_OPTION) return;
+        String account = username;
+        cancelBooking.setEnabled(false);
+        refreshBookings.setEnabled(false);
+        bookingsTable.setEnabled(false);
+        bookingsStatus.setText("Cancelling your booking...");
+        cancellationTask = new SwingWorker<>() {
+            @Override protected BookingOutcome doInBackground() throws Exception {
+                BookingRepository.Booking cancelled = bookings.cancel(
+                        account, bayId, day.atTime(start));
+                try {
+                    confirmationEmail.sendCancellation(cancelled);
+                    return new BookingOutcome(cancelled, null);
+                } catch (Exception deliveryError) {
+                    return new BookingOutcome(cancelled, Objects.toString(deliveryError.getMessage(),
+                            "Check the Gmail SMTP configuration."));
+                }
+            }
+
+            @Override protected void done() {
+                cancellationTask = null;
+                if (!isDisplayable()) return;
+                bookingsTable.setEnabled(true);
+                refreshBookings.setEnabled(true);
+                try {
+                    BookingOutcome outcome = get();
+                    String message = "Cancelled " + bayId + " on " + day + " at " + start + ".";
+                    if (outcome.emailError() == null) {
+                        message += "\nCancellation email sent to " + outcome.booking().email() + ".";
+                    } else {
+                        message += "\nYour booking is cancelled, but the email could not be sent."
+                                + "\n" + outcome.emailError();
+                    }
+                    refreshMyBookings();
+                    refreshOccupancy();
+                    JOptionPane.showMessageDialog(CarParkUI.this, message,
+                            "Booking cancelled", outcome.emailError() == null
+                                    ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    bookingsStatus.setText("Cancellation interrupted. Refresh your bookings.");
+                    updateCancelButton();
+                } catch (ExecutionException error) {
+                    refreshMyBookings();
+                    JOptionPane.showMessageDialog(CarParkUI.this, error.getCause().getMessage(),
+                            "Could not cancel booking", JOptionPane.WARNING_MESSAGE);
+                }
+            }
+        };
+        cancellationTask.execute();
     }
 
     private JPanel createBookingControls() {
